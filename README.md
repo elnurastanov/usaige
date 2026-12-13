@@ -1,0 +1,70 @@
+<img src="design/usaige-icon.svg" width="96" alt="Usaige icon">
+
+# Usaige
+
+**Your AI subscription limits, at a glance.** Usaige shows how much of your Claude and Cursor plans you have used —
+session, weekly and monthly limits and when they reset — in the macOS menu bar and in widgets.
+Windows and Linux are next; Android comes after the desktop 1.0.
+
+- 🔒 **Private by design.** Claude usage comes from your own Claude Code, which keeps its own sign-in. Cursor
+  signs in in your browser and gives Usaige its own API key, which you can see and revoke in your Cursor dashboard.
+  Usaige never sees your password, never signs in as another app, never reads other apps' data, and talks only to
+  the provider. No server, no account, no analytics.
+- 🧩 **Grouped by provider.** Menu bar dropdown and widgets show each provider's meters side by side.
+- 🖥️ **Native.** macOS menu bar app (AppKit + SwiftUI) with a sandboxed WidgetKit widget, universal (Apple Silicon
+  and Intel).
+
+## Providers
+
+| Provider | What you see |
+|---|---|
+| Anthropic (Claude Pro / Max / Team) | 5-hour session and weekly limits (plus Opus/Sonnet weekly and extra usage when your plan has them) |
+| Cursor | Included plan usage, Auto / API model usage, on-demand spend, billing-cycle reset |
+
+More providers (OpenAI / Codex, GitHub Copilot, Gemini, OpenRouter) are planned — see [SPEC.md](SPEC.md).
+
+> These are not stable public APIs (Claude Code's usage request is marked experimental), so a provider change can
+> break a provider until Usaige is updated.
+
+## Install (macOS 14+)
+
+1. Download `Usaige-<version>-macos.dmg` from [Releases](https://github.com/elnurastanov/usaige/releases).
+2. Drag **Usaige** to Applications.
+3. The app isn't notarized yet, so macOS blocks the first launch. Open it once, then go to System Settings →
+   Privacy & Security → **Open Anyway** (on macOS 14: right-click Usaige → **Open**).
+4. Click **Connect** next to a provider and add the **AI usage** widget from the widget gallery.
+   - **Claude** needs [Claude Code](https://claude.com/claude-code) installed. If it is signed in, Connect is
+     instant; otherwise Claude Code's own sign-in opens in your browser.
+   - **Cursor** opens Cursor's login in your browser.
+
+## Build from source
+
+Needs Xcode 26+ and Rust stable.
+
+```sh
+brew install xcodegen
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+./apps/macos/scripts/build-core.sh
+cd apps/macos && xcodegen generate && open Usaige.xcodeproj
+```
+
+`./apps/macos/scripts/package-dmg.sh` builds the installer. Details in [SPEC.md](SPEC.md#8-build).
+
+## Project layout
+
+```
+core/         Rust core shared by all platforms: provider recipes and parsers (UniFFI)
+apps/macos/   SwiftUI app + WidgetKit extension
+SPEC.md       What Usaige does and how
+```
+
+## Contributing
+
+Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+GPL-3.0-only — see [LICENSE](LICENSE). The Usaige name and logo are not covered by the license; forks must use a
+different name.
+
+Not affiliated with Anthropic or Cursor.

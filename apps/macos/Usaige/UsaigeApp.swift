@@ -1,0 +1,208 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// Usaige keeps running in the background: closing the window only hides it (the Dock icon goes away too), the
+/// menu bar item and the 5-minute refresh keep working, and opening the app again shows the window.
+/// The window and the menu bar item are AppKit so the item can have a right-click menu (Open / Quit).
+@main
+struct UsaigeApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    var body: some Scene {
+        // No SwiftUI windows; AppDelegate owns them.
+        SwiftUI.Settings { EmptyView() }
+            .commands { CommandGroup(replacing: .appSettings) {} }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var model: AppModel!
+    private var window: MainWindow!
+    private var statusItem: StatusItemController!
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        model = AppModel()
+        window = MainWindow(model: model)
+        statusItem = StatusItemController(model: model, openApp: { [weak self] in self?.window.show() })
+        window.show()
+    }
+
+    /// Keep running (menu bar, refresh, widgets) when the window closes.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    /// Opening Usaige again (Finder, Spotlight, Dock) shows the window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        window.show()
+        return true
+    }
+}
+
+/// The providers window. While it is closed the app has no Dock icon.
+@MainActor
+final class MainWindow: NSObject, NSWindowDelegate {
+    private let model: AppModel
+    private var window: NSWindow?
+
+    init(model: AppModel) {
+        self.model = model
+    }
+
+    func show() {
+        if window == nil {
+            let host = NSHostingController(rootView: ProvidersView().environmentObject(model))
+            let w = NSWindow(contentViewController: host)
+            w.title = "Usaige"
+            w.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            w.setContentSize(NSSize(width: 560, height: 600))
+            w.isReleasedWhenClosed = false
+            w.setFrameAutosaveName("UsaigeProviders")
+            if !w.setFrameUsingName("UsaigeProviders") { w.center() }
+            w.delegate = self
+            window = w
+        }
+        NSApp.setActivationPolicy(.regular)
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        // Back to a menu bar-only app until the window is opened again.
+        NSApp.setActivationPolicy(.accessory)
+    }
+}
+
+/// The menu bar item: left click shows usage, right click shows Open Usaige / Quit Usaige.
+/// Follows the "Show in menu bar" switch.
+@MainActor
+final class StatusItemController: NSObject {
+    private let model: AppModel
+    private let openApp: () -> Void
+    private var item: NSStatusItem?
+    private let popover = NSPopover()
+    private var cancellables: Set<AnyCancellable> = []
+
+    init(model: AppModel, openApp: @escaping () -> Void) {
+        self.model = model
+        self.openApp = openApp
+        super.init()
+        popover.behavior = .transient
+        popover.animates = false
+        popover.contentViewController = NSHostingController(rootView: MenuBarView().environmentObject(model))
+
+        // Redraw the ring after model changes (objectWillChange fires before the change lands).
+        model.objectWillChange
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateIcon() }
+            .store(in: &cancellables)
+        // The ring shows time left until the reset, so it moves even when usage doesn't.
+        Timer.publish(every: 60, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in self?.updateIcon() }
+            .store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.applyVisibility() }
+            .store(in: &cancellables)
+        applyVisibility()
+    }
+
+    private var shouldShow: Bool {
+        UserDefaults.standard.object(forKey: Settings.showInMenuBar) as? Bool ?? true
+    }
+
+    private func applyVisibility() {
+        if shouldShow, item == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            item.button?.target = self
+            item.button?.action = #selector(clicked(_:))
+            item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            self.item = item
+            updateIcon()
+        } else if !shouldShow, let item {
+            popover.performClose(nil)
+            NSStatusBar.system.removeStatusItem(item)
+            self.item = nil
+        }
+    }
+
+    private func updateIcon() {
+        guard let button = item?.button else { return }
+        let meter = model.favoriteState?.usage?.primaryMeter
+        if let meter, let percent = meter.usedPercent,
+           let ring = MenuBarIcon.ring(percent: percent, timeLeft: meter.timeLeftFraction()) {
+            button.image = ring
+            var label = "Usaige, usage \(UsageFormat.percent(percent))"
+            if let reset = meter.resetsAt { label += ", resets in \(UsageFormat.countdown(to: reset))" }
+            button.setAccessibilityLabel(label)
+            button.toolTip = label.replacingOccurrences(of: "Usaige, usage", with: "Used")
+        } else {
+            let gauge = NSImage(systemSymbolName: "gauge.with.dots.needle.50percent", accessibilityDescription: "Usaige")
+            gauge?.isTemplate = true
+            button.image = gauge
+        }
+    }
+
+    @objc private func clicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        let isRightClick = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
+        if isRightClick {
+            showMenu()
+        } else if popover.isShown {
+            popover.performClose(nil)
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+            popover.contentViewController?.view.window?.makeKey()
+        }
+    }
+
+    private func showMenu() {
+        popover.performClose(nil)
+        let menu = NSMenu()
+        let open = NSMenuItem(title: "Open Usaige", action: #selector(openFromMenu), keyEquivalent: "")
+        open.target = self
+        menu.addItem(open)
+        menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Quit Usaige", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        // Attach the menu just for this click, so a left click still opens the usage popover.
+        item?.menu = menu
+        item?.button?.performClick(nil)
+        item?.menu = nil
+    }
+
+    @objc private func openFromMenu() { openApp() }
+}
+
+/// The menu bar ring for the favorite provider's primary meter: the ring is the time left until the limit resets
+/// (full right after a reset, empty at the reset), the number is the usage percent.
+/// Without a known window the ring falls back to the usage percent.
+/// Rendered to a template image so it follows the menu bar's light/dark look.
+enum MenuBarIcon {
+    @MainActor
+    static func ring(percent: Double, timeLeft: Double?) -> NSImage? {
+        let size: CGFloat = 18
+        let line: CGFloat = 2
+        let value = Int(min(max(percent, 0), 100).rounded())
+        let fill = timeLeft ?? Double(value) / 100
+        let content = ZStack {
+            Circle().stroke(Color.black.opacity(0.3), lineWidth: line)
+            Circle()
+                .trim(from: 0, to: CGFloat(fill))
+                .stroke(Color.black, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text("\(value)")
+                .font(.system(size: value >= 100 ? 6.5 : 8, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.black)
+        }
+        .padding(line / 2)
+        .frame(width: size, height: size)
+
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        guard let image = renderer.nsImage else { return nil }
+        image.isTemplate = true
+        return image
+    }
+}

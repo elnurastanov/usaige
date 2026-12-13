@@ -1,0 +1,21 @@
+[workspace]
+members = ["core"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "GPL-3.0-only"
+repository = "https://github.com/elnurastanov/usaige"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+# rustc 1.85 strips release artifacts with Apple's `strip`, and on macOS 27 the stripped
+# proc-macro dylibs fail to load ("mis-aligned LINKEDIT string pool"). Keep symbols; Xcode
+# strips the final app anyway.
+strip = false
+
+[profile.release.build-override]
+strip = false
