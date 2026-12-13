@@ -30,8 +30,9 @@ More providers (OpenAI / Codex, GitHub Copilot, Gemini, OpenRouter) are planned 
 
 1. Download `Usaige-<version>-macos.dmg` from [Releases](https://github.com/elnurastanov/usaige/releases).
 2. Drag **Usaige** to Applications.
-3. The app isn't notarized yet, so macOS blocks the first launch. Open it once, then go to System Settings →
-   Privacy & Security → **Open Anyway** (on macOS 14: right-click Usaige → **Open**).
+3. Usaige is free and not notarized by Apple, so macOS blocks the first launch ("Apple could not verify…").
+   Click **Done** (not Move to Trash), then go to System Settings → Privacy & Security → **Open Anyway**
+   (on macOS 14: right-click Usaige → **Open**). You only do this once per download.
 4. Click **Connect** next to a provider and add the **AI usage** widget from the widget gallery.
    - **Claude** needs [Claude Code](https://claude.com/claude-code) installed. If it is signed in, Connect is
      instant; otherwise Claude Code's own sign-in opens in your browser.

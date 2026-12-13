@@ -33,7 +33,8 @@ DMG="$DIST/Usaige-$VERSION-macos.dmg"
 rm -f "$DMG"
 hdiutil create -volname "Usaige $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"
-shasum -a 256 "$DMG" | tee "$DMG.sha256"
+# Checksum with the bare file name, so `shasum -a 256 -c` works next to the downloaded .dmg.
+(cd "$DIST" && shasum -a 256 "$(basename "$DMG")") | tee "$DMG.sha256"
 
 # Don't let the build copy host the widget: macOS may otherwise attach widgets to it instead of the installed app.
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister

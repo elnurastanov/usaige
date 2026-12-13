@@ -26,7 +26,7 @@ Non-goals (for now): team dashboards, historical analytics, cost optimisation ad
 | M2 — Landing page | (website) | Product page with screenshots, install steps and download links to GitHub Releases; no new app version |
 | M3 — More providers | 0.2.x | OpenAI (ChatGPT/Codex), GitHub Copilot, Gemini, OpenRouter; alerts at 80/95% |
 | M4 — Windows & Linux | 0.3.x | Tray apps (Tauri) on the same Rust core; `.exe`, `.deb`, `.AppImage` |
-| M5 — 1.0 (desktop) | 1.0.0 | Signed/notarized builds, polish |
+| M5 — 1.0 (desktop) | 1.0.0 | Polish, stability, docs |
 | M6 — Android (last) | 1.1.x | Kotlin app + home-screen widget (Glance); shows usage shared from the user's computer (LAN / Tailscale pairing) — the phone never signs in to providers; `.apk` + Google Play |
 
 Desktop first: Android and computer → phone sharing come after the desktop 1.0.
@@ -183,9 +183,9 @@ Hardening:
 - Release builds carry no `get-task-allow`; hardened runtime on; the widget is sandboxed.
 - Core dependencies: `serde_json`, `thiserror`, `uniffi`; check them against OSV (osv.dev) before each release (manual
   step). CI actions pinned to commit SHAs; the release job has no build cache and no persisted git credentials.
-- Residual risks: the app is not sandboxed (needed to run Claude Code); builds are ad-hoc signed (macOS may ask for
-  Keychain access again after each update until a Developer ID exists); Claude's `get_usage` and Cursor's RPCs are
-  not stable public APIs.
+- Residual risks: the app is not sandboxed (needed to run Claude Code); builds are ad-hoc signed and not notarized
+  (macOS blocks the first launch; it may ask for Keychain access again after each update); Claude's `get_usage` and
+  Cursor's RPCs are not stable public APIs.
 
 ## 6. Providers
 
@@ -235,10 +235,11 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 - GitHub Releases, built by `.github/workflows/release.yml` on `v*` tags (tag must equal the app version).
   macOS: `Usaige-<version>-macos.dmg` + `.sha256`. Later: `.exe`, `.deb`, `.AppImage`, `.apk`.
 - Google Play: Android only (M6).
-- macOS signing: ad-hoc for now, so macOS blocks the first launch: System Settings → Privacy & Security →
-  **Open Anyway** (macOS 15+), right-click → Open on macOS 14, or `xattr -dr com.apple.quarantine
-  /Applications/Usaige.app`. With an Apple Developer ID ($99/year): sign with
-  `SIGN_IDENTITY`, notarize, staple, and move app ↔ widget sharing to an App Group.
+- macOS signing: **ad-hoc, not notarized — by decision, no paid Apple Developer Program.** macOS therefore blocks
+  the first launch ("Apple could not verify…"): **Done**, then System Settings → Privacy & Security → **Open
+  Anyway** (macOS 15+), right-click → Open on macOS 14, or `xattr -dr com.apple.quarantine /Applications/Usaige.app`.
+  The README explains this; the `.sha256` file lets users check the download. App ↔ widget sharing stays a file with a
+  sandbox exception (an App Group would need a Team ID).
 - Windows builds will be unsigned at first (SmartScreen warning).
 
 ## 10. Testing
