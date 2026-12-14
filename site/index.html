@@ -331,9 +331,14 @@ footer a:hover { color: var(--fg); }
   .hero { padding: 88px 0 56px; }
   .downloads { grid-template-columns: 1fr; }
 }
+/* Reduce Motion: keep the slow meter fills and plain fades (nothing travels across the screen),
+   but drop the slides, zooms and smooth scrolling. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
   html { scroll-behavior: auto; }
+  @keyframes through { 0%, 100% { opacity: 0; } 32%, 68% { opacity: 1; } }
+  @keyframes through-text { 0%, 8%, 100% { opacity: 0; } 34%, 70% { opacity: 1; } }
+  @keyframes leave { to { opacity: 0; } }
+  .js .feature .visual, .js .feature .text { transform: none !important; }
 }
 </style>
 </head>
