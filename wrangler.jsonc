@@ -1,0 +1,9 @@
+// Cloudflare Worker that serves the website (site/) as static assets.
+// Workers Builds runs the build first; SITE_URL (the public address) is a build variable set in the dashboard,
+// and routes are set there too, so this file doesn't name the domain.
+{
+  "name": "usaige",
+  "compatibility_date": "2026-12-01",
+  "build": { "command": "bash site/build.sh" },
+  "assets": { "directory": "./_site" }
+}

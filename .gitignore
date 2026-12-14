@@ -21,3 +21,4 @@ DerivedData/
 *.swp
 /apps/macos/Usaige/Usaige.entitlements
 /apps/macos/UsaigeWidget/UsaigeWidget.entitlements
+/.wrangler/

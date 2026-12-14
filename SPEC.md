@@ -247,7 +247,7 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   the script and the GitHub release instead. App ↔ widget sharing stays a file with a
   sandbox exception (an App Group would need a Team ID).
 - **Website** (`site/`): one static page, deployed by Cloudflare (Worker with static assets, Git integration on
-  `main`) with build command `bash site/build.sh` and assets directory `_site`. The script copies `site/` and fills
+  `main`); `wrangler.jsonc` pins the build (`bash site/build.sh`) and the assets directory (`_site`). The script copies `site/` and fills
   `__SITE_URL__` from the project's `SITE_URL` variable, so the repository doesn't name the domain; when `SITE_URL`
   has a path (`/usaige`) the page goes to `_site/usaige/`, so a route `<domain>/usaige*` serves it directly
   (`/usaige` redirects to `/usaige/`). `_headers` sets the security headers; `sitemap.xml`, `og.png` (1200×630 link
