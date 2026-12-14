@@ -103,9 +103,10 @@ nav .wrap { display: flex; align-items: center; justify-content: space-between; 
            mask-image: radial-gradient(80% 85% at 50% 50%, #000 40%, transparent 88%); }
 .hero-bg::before { content: ""; position: absolute; inset: 0;
                    background-image: radial-gradient(var(--dot) 1px, transparent 1.4px); background-size: 22px 22px; }
-.hero-bg::after { content: ""; position: absolute; left: 50%; top: 50%; width: 760px; height: 420px; translate: -50% -50%;
-                  background: radial-gradient(closest-side, color-mix(in srgb, var(--brand) 22%, transparent), transparent);
-                  filter: blur(30px); animation: breathe 9s ease-in-out infinite; }
+/* A soft patch of page colour behind the words, so the rings and dots don't cross the small text. */
+.hero-bg::after { content: ""; position: absolute; left: 50%; top: 50%; width: min(980px, 150vw); height: 600px; translate: -50% -50%;
+                  background: radial-gradient(closest-side, var(--bg) 0%, color-mix(in srgb, var(--bg) 88%, transparent) 50%,
+                              color-mix(in srgb, var(--bg) 50%, transparent) 75%, transparent 100%); }
 .rings { position: absolute; left: 50%; top: 50%; width: 1500px; height: 1500px; translate: -50% -50%; }
 .rings circle { fill: none; }
 .rings .track { stroke: var(--track); }
@@ -120,18 +121,17 @@ nav .wrap { display: flex; align-items: center; justify-content: space-between; 
   92%      { stroke-dasharray: 0 100; opacity: 1; }
   94%, 100% { stroke-dasharray: 0 100; opacity: 0; }
 }
-@keyframes breathe { 50% { opacity: .55; scale: 1.15; } }
 
 .pill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 6px; border: 1px solid var(--border);
         border-radius: 999px; font-size: 13px; color: var(--muted); background: var(--bg); }
 .pill i { font-style: normal; background: var(--brand); color: #fff; border-radius: 999px; padding: 1px 8px; font-weight: 600; }
 h1 { font-size: clamp(42px, 7.4vw, 80px); line-height: 1; letter-spacing: -.04em; font-weight: 760; margin: 24px 0 18px; }
 h1 span { color: var(--accent); }
-.lead { font-size: clamp(17px, 2.2vw, 20px); color: var(--muted); }
+.lead { font-size: clamp(17px, 2.2vw, 20px); color: color-mix(in srgb, var(--fg) 78%, var(--bg)); }
 
 .cmd { display: inline-flex; align-items: center; gap: 8px; width: min(540px, 100%); margin-top: 36px; padding: 4px 4px 4px 14px;
        border: 1px solid var(--border); border-radius: 10px; text-align: left;
-       background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(10px);
+       background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px);
        box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 12px 30px -16px rgba(0,0,0,.25); }
 .cmd b { color: var(--accent); font: 600 12.5px var(--mono); user-select: none; }
 .cmd code { flex: 1; min-width: 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); font: 12.5px/1.6 var(--mono); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
@@ -141,7 +141,8 @@ h1 span { color: var(--accent); }
 .copy:hover { background: var(--card); color: var(--fg); }
 .copy svg { width: 15px; height: 15px; }
 .copy.done { color: var(--accent); }
-.hero .links { margin-top: 14px; }
+.hero .links { margin-top: 14px; color: color-mix(in srgb, var(--fg) 68%, var(--bg)); }
+.hero > .wrap { width: 100%; }
 
 /* Features */
 .features { padding-top: 40px; padding-bottom: 24px; }
@@ -227,6 +228,12 @@ h1 span { color: var(--accent); }
 
 /* Widgets */
 .desk-widgets { position: absolute; left: 0; right: 0; top: 26px; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 16px; }
+/* Phones: mocks are drawn on a 400-wide canvas (cropped or reflowed) so their text stays legible. */
+.narrow .desk-widgets { flex-direction: column; gap: 14px; }
+.narrow .mbar .date { display: none; }
+.narrow .mbar .menus span:nth-child(n+4) { display: none; }
+.narrow .repo { inset: 20px; }
+.narrow .gh a + a { display: none; }
 .widget { flex: none; height: 170px; border-radius: 22px; padding: 14px; background: var(--m-widget);
           box-shadow: 0 0 0 .5px var(--m-edge), 0 12px 34px rgba(0, 0, 0, .3); display: flex; flex-direction: column; }
 .widget.s { width: 170px; gap: 8px; }
@@ -400,7 +407,7 @@ footer a:hover { color: var(--fg); }
         <h2>Lives in your menu bar.</h2>
         <p>The number is usage. The ring is time left until reset.</p>
       </div>
-      <div class="visual wall" role="img" aria-label="The Usaige ring in the macOS menu bar, with its usage popover open">
+      <div class="visual wall" data-narrow="200" role="img" aria-label="The Usaige ring in the macOS menu bar, with its usage popover open">
         <div class="canvas">
           <div class="mbar">
             <div class="menus"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span></div>
@@ -429,7 +436,7 @@ footer a:hover { color: var(--fg); }
             <svg><use href="#cc"/></svg>
             <svg><use href="#wifi"/></svg>
             <svg style="width:26px"><use href="#battery"/></svg>
-            <span>Mon Dec 14&nbsp;&nbsp;9:41 AM</span>
+            <span><span class="date">Mon Dec 14&nbsp;&nbsp;</span>9:41 AM</span>
           </div>
         </div>
       </div>
@@ -441,7 +448,7 @@ footer a:hover { color: var(--fg); }
         <h2>Right on your desktop.</h2>
         <p>Small, medium and large widgets.</p>
       </div>
-      <div class="visual wall" role="img" aria-label="Small and medium Usaige widgets on the macOS desktop">
+      <div class="visual wall" data-narrow="fluid" role="img" aria-label="Small and medium Usaige widgets on the macOS desktop">
         <div class="canvas">
           <div class="mbar">
             <div class="menus"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span></div>
@@ -453,7 +460,7 @@ footer a:hover { color: var(--fg); }
             <svg><use href="#cc"/></svg>
             <svg><use href="#wifi"/></svg>
             <svg style="width:26px"><use href="#battery"/></svg>
-            <span>Mon Dec 14&nbsp;&nbsp;9:41 AM</span>
+            <span><span class="date">Mon Dec 14&nbsp;&nbsp;</span>9:41 AM</span>
           </div>
           <div class="desk-widgets mac">
             <div class="widget s">
@@ -531,7 +538,7 @@ footer a:hover { color: var(--fg); }
         <h2>Open source.</h2>
         <p>Free, GPL-3.0, on GitHub. Read every line, open an issue, add a provider.</p>
       </div>
-      <div class="visual" role="img" aria-label="The Usaige repository on GitHub, GPL-3.0">
+      <div class="visual" data-narrow="fluid" role="img" aria-label="The Usaige repository on GitHub, GPL-3.0">
         <div class="canvas">
           <div class="repo">
             <div class="repo-top">
@@ -613,9 +620,20 @@ footer a:hover { color: var(--fg); }
       setTimeout(() => { icon.setAttribute("href", "#copy"); b.classList.remove("done"); }, 1600);
     });
   }
-  // Scale each 600×420 mock to its frame.
+  // Scale each 600×420 mock to its frame. On narrow frames use a 400-wide canvas instead, either reflowed
+  // (data-narrow="fluid") or a crop of the 600-wide scene starting at data-narrow="<x>".
   const fit = new ResizeObserver((entries) => {
-    for (const e of entries) e.target.style.setProperty("--s", e.contentRect.width / 600);
+    for (const e of entries) {
+      const v = e.target, canvas = v.querySelector(".canvas"), w = e.contentRect.width;
+      const mode = v.dataset.narrow, narrow = mode && w < 520, W = narrow ? 400 : 600;
+      const shift = narrow && mode !== "fluid" ? Number(mode) : 0;
+      v.classList.toggle("narrow", !!narrow);
+      v.style.aspectRatio = `${W} / 420`;
+      if (canvas) {
+        canvas.style.width = (narrow && mode === "fluid" ? W : 600) + "px";
+        canvas.style.transform = `scale(${w / W}) translateX(${-shift}px)`;
+      }
+    }
   });
   for (const v of document.querySelectorAll(".visual")) fit.observe(v);
   // Fill bars and rings when a feature scrolls into view.
