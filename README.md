@@ -18,7 +18,7 @@ Windows and Linux are next; Android comes after the desktop 1.0.
 
 | Provider | What you see |
 |---|---|
-| Anthropic (Claude Pro / Max / Team) | 5-hour session and weekly limits (plus Opus/Sonnet weekly and extra usage when your plan has them) |
+| Claude (Pro / Max / Team) | 5-hour session and weekly limits (plus Opus/Sonnet weekly and extra usage when your plan has them) |
 | Cursor | Included plan usage, Auto / API model usage, on-demand spend, billing-cycle reset |
 
 More providers (OpenAI / Codex, GitHub Copilot, Gemini, OpenRouter) are planned — see [SPEC.md](SPEC.md).
@@ -28,12 +28,26 @@ More providers (OpenAI / Codex, GitHub Copilot, Gemini, OpenRouter) are planned 
 
 ## Install (macOS 14+)
 
+**One line** (in Terminal):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash
+```
+
+[`install.sh`](install.sh) downloads the latest release from GitHub, checks its checksum and code signature, installs
+Usaige to Applications (or `~/Applications`) and opens it — no sudo. Usaige is free and not notarized by Apple; a
+download made by the script isn't marked as "from the internet", so macOS doesn't block it. You trust the script and
+the GitHub release instead of Apple's check, so read the script first if you like.
+
+**Or by hand:**
+
 1. Download `Usaige-<version>-macos.dmg` from [Releases](https://github.com/elnurastanov/usaige/releases).
 2. Drag **Usaige** to Applications.
-3. Usaige is free and not notarized by Apple, so macOS blocks the first launch ("Apple could not verify…").
-   Click **Done** (not Move to Trash), then go to System Settings → Privacy & Security → **Open Anyway**
-   (on macOS 14: right-click Usaige → **Open**). You only do this once per download.
-4. Click **Connect** next to a provider and add the **AI usage** widget from the widget gallery.
+3. macOS blocks the first launch ("Apple could not verify…"). Click **Done** (not Move to Trash), then go to
+   System Settings → Privacy & Security → **Open Anyway** (on macOS 14: right-click Usaige → **Open**). Once per
+   download.
+
+Then click **Connect** next to a provider and add the **AI usage** widget from the widget gallery.
    - **Claude** needs [Claude Code](https://claude.com/claude-code) installed. If it is signed in, Connect is
      instant; otherwise Claude Code's own sign-in opens in your browser.
    - **Cursor** opens Cursor's login in your browser.
