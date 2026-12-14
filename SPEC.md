@@ -246,13 +246,13 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   app. No sudo. curl downloads carry no quarantine mark, so Gatekeeper doesn't block the first launch; users trust
   the script and the GitHub release instead. App ↔ widget sharing stays a file with a
   sandbox exception (an App Group would need a Team ID).
-- **Website** (`site/`): one static page. Cloudflare Pages builds it from `main` with `bash site/build.sh`
-  (output `_site`, watch path `site/*`); the script copies `site/` and fills `__SITE_URL__` from the project's
-  `SITE_URL` variable, so the repository doesn't name the domain. A Cloudflare Worker on the public domain serves it
-  under a path (redirects `/usaige` → `/usaige/`, proxies to the pages.dev origin, drops its `X-Robots-Tag`).
-  `_headers` sets the security headers and keeps `*.pages.dev` out of search results; `sitemap.xml`, `og.png`
-  (1200×630 link preview) and JSON-LD `SoftwareApplication` cover search and sharing. On each release update the
-  page's `.dmg` / `.sha256` links and `softwareVersion`.
+- **Website** (`site/`): one static page, deployed by Cloudflare (Worker with static assets, Git integration on
+  `main`) with build command `bash site/build.sh` and assets directory `_site`. The script copies `site/` and fills
+  `__SITE_URL__` from the project's `SITE_URL` variable, so the repository doesn't name the domain; when `SITE_URL`
+  has a path (`/usaige`) the page goes to `_site/usaige/`, so a route `<domain>/usaige*` serves it directly
+  (`/usaige` redirects to `/usaige/`). `_headers` sets the security headers; `sitemap.xml`, `og.png` (1200×630 link
+  preview) and JSON-LD `SoftwareApplication` cover search and sharing. On each release update the page's `.dmg` /
+  `.sha256` links and `softwareVersion`.
 - Windows builds will be unsigned at first (SmartScreen warning).
 
 ## 10. Testing
