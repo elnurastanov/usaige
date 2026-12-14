@@ -11,7 +11,7 @@ enum ProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
 
     var displayName: String {
         switch self {
-        case .anthropic: "Anthropic"
+        case .anthropic: "Claude"
         case .cursor: "Cursor"
         }
     }
