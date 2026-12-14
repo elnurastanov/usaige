@@ -72,8 +72,12 @@ svg { display: block; }
 .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 
 /* Nav */
-nav { position: sticky; top: 0; z-index: 10; backdrop-filter: saturate(1.5) blur(12px);
-      background: color-mix(in srgb, var(--bg) 75%, transparent); border-bottom: 1px solid var(--border); }
+/* Frosted glass over the page, so the hero's rings show through. */
+nav { position: fixed; top: 0; left: 0; right: 0; z-index: 10;
+      background: color-mix(in srgb, var(--bg) 4%, transparent);
+      -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4);
+      border-bottom: 1px solid color-mix(in srgb, var(--border) 35%, transparent);
+      box-shadow: inset 0 1px 0 color-mix(in srgb, #fff 6%, transparent); }
 nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -.01em; }
 .brand svg { width: 28px; height: 28px; }
@@ -91,10 +95,12 @@ nav .wrap { display: flex; align-items: center; justify-content: space-between; 
 .links a:hover { text-decoration-color: currentColor; }
 
 /* Hero */
-.hero { position: relative; overflow: hidden; text-align: center; padding: 120px 0 112px; isolation: isolate; }
+.hero { position: relative; overflow: hidden; text-align: center; isolation: isolate;
+        min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; justify-content: center;
+        padding: 100px 0 72px; }
 .hero-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none;
-           -webkit-mask-image: radial-gradient(70% 75% at 50% 50%, #000 35%, transparent 80%);
-           mask-image: radial-gradient(70% 75% at 50% 50%, #000 35%, transparent 80%); }
+           -webkit-mask-image: radial-gradient(80% 85% at 50% 50%, #000 40%, transparent 88%);
+           mask-image: radial-gradient(80% 85% at 50% 50%, #000 40%, transparent 88%); }
 .hero-bg::before { content: ""; position: absolute; inset: 0;
                    background-image: radial-gradient(var(--dot) 1px, transparent 1.4px); background-size: 22px 22px; }
 .hero-bg::after { content: ""; position: absolute; left: 50%; top: 50%; width: 760px; height: 420px; translate: -50% -50%;
@@ -149,18 +155,29 @@ h1 span { color: var(--accent); }
 /* Every mock is drawn on a 600×420 canvas and scaled to fit, so it keeps real macOS proportions at any width. */
 .canvas { position: absolute; left: 0; top: 0; width: 600px; height: 420px; transform-origin: 0 0; transform: scale(var(--s, 1)); }
 
-/* Scroll-linked fade in */
+/* Scroll-linked fade: sections fade in as they scroll into view and fade out as they leave at the top. */
 @supports (animation-timeline: view()) {
-  .feature .visual { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 40%; }
-  .feature .text { animation: rise-text linear both; animation-timeline: view(); animation-range: entry 10% cover 35%; }
+  .feature .visual { animation: through linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
+  .feature .text, section.block > .wrap { animation: through-text linear both; animation-timeline: view();
+                                          animation-range: cover 0% cover 100%; }
+  .hero > .wrap { animation: leave linear both; animation-timeline: view(); animation-range: exit 0% exit 70%; }
 }
 @supports not (animation-timeline: view()) {
   .js .feature .visual, .js .feature .text { opacity: 0; transform: translateY(48px) scale(.96);
                                             transition: opacity .8s ease, transform .9s cubic-bezier(.2, .8, .2, 1); }
   .js .feature.in .visual, .js .feature.in .text { opacity: 1; transform: none; }
 }
-@keyframes rise { from { opacity: 0; transform: translateY(80px) scale(.92); } to { opacity: 1; transform: none; } }
-@keyframes rise-text { from { opacity: 0; transform: translateY(32px); } to { opacity: 1; transform: none; } }
+@keyframes through {
+  0%       { opacity: 0; transform: translateY(80px) scale(.92); }
+  32%, 68% { opacity: 1; transform: none; }
+  100%     { opacity: 0; transform: translateY(-60px) scale(.95); }
+}
+@keyframes through-text {
+  0%, 8%   { opacity: 0; transform: translateY(32px); }
+  34%, 70% { opacity: 1; transform: none; }
+  100%     { opacity: 0; transform: translateY(-32px); }
+}
+@keyframes leave { to { opacity: 0; transform: translateY(-48px) scale(.97); } }
 
 /* macOS desktop */
 .wall { background:
@@ -302,7 +319,7 @@ footer a:hover { color: var(--fg); }
   .dl.main { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
-  .hero { padding: 80px 0 72px; }
+  .hero { padding: 88px 0 56px; }
   .downloads { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {

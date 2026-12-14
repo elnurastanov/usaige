@@ -5,5 +5,6 @@
   "name": "usaige",
   "compatibility_date": "2026-12-01",
   "build": { "command": "bash site/build.sh" },
-  "assets": { "directory": "./_site" }
+  "assets": { "directory": "./_site" },
+  "preview_urls": false
 }
