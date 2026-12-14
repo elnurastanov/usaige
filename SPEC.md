@@ -4,7 +4,7 @@ Usaige shows how much of your AI subscriptions you have used — session, weekly
 reset — in the macOS menu bar and widgets, and later on Windows, Linux and Android.
 
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
-- Landing page: planned right after M1 (M2)
+- Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
 - Status: **M1 (macOS MVP) — v0.1.0 in development**
 
@@ -44,7 +44,7 @@ A `vX.Y.Z` tag builds the release.
   line "Icon shows your favorite provider's usage" under the title, beside the icon. Off removes Usaige from the
   menu bar; the window and widgets keep working.
 - One card per provider: logo, name, plan badge and favorite star (when connected), all in the provider's colour
-  (Anthropic: Claude orange `#D97757`; Cursor: monochrome, follows the text colour). No description or status
+  (Claude: orange `#D97757`; Cursor: monochrome, follows the text colour). No description or status
   text — the button shows the state:
   - **Connect** (plain button) = not connected. Claude: instant when Claude Code is signed in, otherwise Claude
     Code's own sign-in opens in the browser. Cursor: Cursor's login opens in the browser (§5). While waiting:
@@ -238,8 +238,21 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 - macOS signing: **ad-hoc, not notarized — by decision, no paid Apple Developer Program.** macOS therefore blocks
   the first launch ("Apple could not verify…"): **Done**, then System Settings → Privacy & Security → **Open
   Anyway** (macOS 15+), right-click → Open on macOS 14, or `xattr -dr com.apple.quarantine /Applications/Usaige.app`.
-  The README explains this; the `.sha256` file lets users check the download. App ↔ widget sharing stays a file with a
+  The README explains this; the `.sha256` file lets users check the download.
+- **Install script** (`install.sh`, recommended): `curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash`.
+  Downloads the latest (or `USAIGE_VERSION`) release with curl (https only), checks the `.sha256` and
+  `codesign --verify`, mounts the dmg read-only, replaces `/Applications/Usaige.app` (or `~/Applications` when
+  `/Applications` isn't writable; an existing copy is updated in place), quits a running copy first and opens the
+  app. No sudo. curl downloads carry no quarantine mark, so Gatekeeper doesn't block the first launch; users trust
+  the script and the GitHub release instead. App ↔ widget sharing stays a file with a
   sandbox exception (an App Group would need a Team ID).
+- **Website** (`site/`): one static page. Cloudflare Pages builds it from `main` with `bash site/build.sh`
+  (output `_site`, watch path `site/*`); the script copies `site/` and fills `__SITE_URL__` from the project's
+  `SITE_URL` variable, so the repository doesn't name the domain. A Cloudflare Worker on the public domain serves it
+  under a path (redirects `/usaige` → `/usaige/`, proxies to the pages.dev origin, drops its `X-Robots-Tag`).
+  `_headers` sets the security headers and keeps `*.pages.dev` out of search results; `sitemap.xml`, `og.png`
+  (1200×630 link preview) and JSON-LD `SoftwareApplication` cover search and sharing. On each release update the
+  page's `.dmg` / `.sha256` links and `softwareVersion`.
 - Windows builds will be unsigned at first (SmartScreen warning).
 
 ## 10. Testing
