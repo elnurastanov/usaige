@@ -115,6 +115,13 @@ jobs:
       - name: Build
         working-directory: apps/windows-linux
         run: npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis
+      - name: Check it runs without the Visual C++ Redistributable
+        shell: bash
+        # The C runtime is linked in (.cargo/config.toml); a fresh Windows has none of these DLLs.
+        run: |
+          if grep -aiqE 'vcruntime140|msvcp140' target/release/usaige.exe; then
+            echo "usaige.exe needs the Visual C++ runtime DLLs: link the C runtime statically"; exit 1
+          fi
       - name: Name and checksum
         shell: pwsh
         run: |

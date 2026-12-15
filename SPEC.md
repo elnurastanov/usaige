@@ -294,7 +294,8 @@ Windows / Linux app (§4.4). Linux needs WebKitGTK 4.1 and librsvg to build, and
 the popover's placement on Wayland (Arch: `webkit2gtk-4.1 librsvg gtk-layer-shell`; Debian/Ubuntu:
 `libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libgtk-layer-shell0`, plus `libayatana-appindicator3-dev` for
 bundling only: the bundler wants it because of the Windows-only tray feature); Windows needs the MSVC Build Tools and WebView2 (built into
-Windows 10/11).
+Windows 10/11). `.cargo/config.toml` links the C runtime statically on Windows, so `usaige.exe` runs without the
+Visual C++ Redistributable (a fresh Windows lacks `VCRUNTIME140.dll`); CI fails if the exe needs it again.
 
 ```sh
 cargo run -p usaige-desktop                              # run from source
