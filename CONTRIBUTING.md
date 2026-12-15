@@ -10,11 +10,13 @@ Thanks for helping! A few rules keep the project healthy.
 ## Development
 ```sh
 cargo fmt --all && cargo clippy -p usaige-core --all-targets -- -D warnings && cargo test -p usaige-core
-./apps/macos/scripts/build-core.sh && (cd apps/macos && xcodegen generate)
+./apps/macos/scripts/build-core.sh && (cd apps/macos && xcodegen generate)            # macOS
+cargo clippy -p usaige-desktop --all-targets -- -D warnings && cargo test -p usaige-desktop  # Windows / Linux
 ```
 - Provider parsing belongs in `core/` with fixture tests (`core/tests/fixtures/`). Remove personal data from
   fixtures (emails, ids, org names).
-- Keep the macOS app thin: UI, running what the core describes (Claude Code, HTTP), storage.
+- Keep the apps thin: UI, running what the core describes (Claude Code, HTTP), storage. Behaviour changes land in
+  every app (macOS, Windows/Linux) or are noted in SPEC.md as platform-specific.
 - Never sign in as another app (no borrowed client ids) and never read other apps' credentials (SPEC §5).
 - Update SPEC.md when behaviour or endpoints change.
 

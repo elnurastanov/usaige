@@ -6,7 +6,7 @@ reset — in the macOS menu bar and widgets, and later on Windows, Linux and And
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
-- Status: **M1 (macOS MVP) — v0.1.0 in development**
+- Status: **M1 (macOS MVP) v0.1.0 released; M2 landing page live; M4 (Windows & Linux) in development**
 
 ## 1. Goals
 
@@ -25,7 +25,7 @@ Non-goals (for now): team dashboards, historical analytics, cost optimisation ad
 | **M1 — macOS MVP** | 0.1.x | Menu bar + widget + providers window; Anthropic (Claude) and Cursor |
 | M2 — Landing page | (website) | Product page with screenshots, install steps and download links to GitHub Releases; no new app version |
 | M3 — More providers | 0.2.x | OpenAI (ChatGPT/Codex), GitHub Copilot, Gemini, OpenRouter; alerts at 80/95% |
-| M4 — Windows & Linux | 0.3.x | Tray apps (Tauri) on the same Rust core; `.exe`, `.deb`, `.AppImage` |
+| M4 — Windows & Linux | 0.3.x | Tray apps (Tauri) on the same Rust core; `.exe`, `.deb`, `.rpm`, `.AppImage` (in development, §4.4) |
 | M5 — 1.0 (desktop) | 1.0.0 | Polish, stability, docs |
 | M6 — Android (last) | 1.1.x | Kotlin app + home-screen widget (Glance); shows usage shared from the user's computer (LAN / Tailscale pairing) — the phone never signs in to providers; `.apk` + Google Play |
 
@@ -97,7 +97,9 @@ core/                 Rust crate usaige-core (shared by all platforms, exported 
 apps/macos/           SwiftUI app + WidgetKit extension (XcodeGen project.yml)
   scripts/build-core.sh    → Frameworks/UsaigeCore.xcframework (arm64 + x86_64) + Generated/usaige_core.swift
   scripts/package-dmg.sh   → dist/Usaige-<version>-macos.dmg
-apps/windows-linux/   (M4) Tauri tray app using core as a Rust dependency
+apps/windows-linux/   (M4) Tauri 2 tray app using core as a Rust dependency (§4.4)
+  ui/                     the window: one static page (HTML/CSS/JS, no build step)
+  scripts/make-icons.sh   → icons/ (PNG + ICO) from design/usaige-icon.svg
 apps/android/         (M6) Kotlin app using core via UniFFI Kotlin bindings
 ```
 
@@ -139,6 +141,65 @@ Data model:
   `cursor`, `AfterFirstUnlockThisDeviceOnly`).
 - Provider logos: `Shared/Assets.xcassets`, template SVGs from Simple Icons (CC0), tinted like text.
 
+### 4.4 Windows & Linux specifics (M4, in development)
+- Tauri 2 app in `apps/windows-linux` (crate `usaige-desktop`, binary `usaige`), using `usaige-core` directly as a
+  Rust dependency. The Rust side runs the providers, keeps the state and pushes it to the window (`state` event);
+  the window calls commands (`connect`, `cancel_sign_in`, `disconnect`, `refresh_all`, `set_favorite`,
+  `set_collapsed`, `set_show_in_tray`). The window is one static page (`ui/`): no framework, no build step, strict
+  CSP (`'self'` only), DOM built without `innerHTML`; it may only listen to events besides Usaige's own commands.
+- **Window** = the providers window of §3.1, with **Show in tray** instead of Show in menu bar. Opens on launch
+  (`--hidden` starts in the tray only). Closing hides it; Usaige keeps running and refreshing. Starting Usaige
+  again shows the running copy's window (single instance).
+- **Tray item** (follows Show in tray):
+  - Icon: like the macOS ring (§3.2) — ring = time left until the favorite's primary limit resets, number = usage
+    percent, drawn in Rust as vectors (rounded stroke digits, about half the icon tall; three digits smaller):
+    Usaige teal `#21A9B5` (red ≥ 90 %), white number with a soft dark edge so it reads on light and dark panels.
+    Linux sends 16, 22, 24, 32, 48 and 64 px versions so the tray host doesn't blur a scaled one; Windows gets
+    32 px. The app icon while nothing is connected. Tooltip: "Used 54%, resets in 2h 10m".
+  - **Left click: the usage popover** (`popover.html`), the same content as the macOS popover (§3.2): header with
+    refresh, one section per connected provider (favorite first) with its meters and errors, "Usage updated
+    <time>"; empty state with **Open Usaige**. 340 px wide, as tall as its content, borderless, always on top, not
+    in the taskbar. Hides when it loses focus, on Escape, or on another click on the icon.
+  - Popover look: a rounded panel (12 px) with a thin border and a soft shadow. Its **background, text and font
+    follow the desktop**; Usaige's own colours (accent, provider and meter colours) never change. Linux: the GTK
+    theme's popover (or window) colours and interface font, read each time the popover gains focus; the window is
+    transparent with 16 px of room for the shadow (clicks there pass through). Where the compositor offers a blur
+    protocol (`ext-background-effect-v1`, else KDE's `org_kde_kwin_blur`; e.g. niri, KWin) the panel is 80 %
+    opaque over a blur of what is behind it, requested over GTK's own Wayland connection each time the window
+    maps; elsewhere (GNOME, X11) it is opaque. Windows: light/dark from the system and the Acrylic material Windows
+    uses for its own tray flyouts, with the system's frame, corners and shadow.
+  - Right click: menu with every connected provider — "Claude · Pro", one line per meter ("Session (5h): 54% ·
+    resets in 2h 10m") and its error — then **Refresh now**, **Open Usaige**, **Quit Usaige**.
+  - Windows: Tauri's tray icon; the popover sits centred on the icon, above the taskbar (below it when the taskbar
+    is at the top). Menu texts are updated in place every minute (a rebuilt menu would close under the pointer).
+  - Linux: Usaige's own StatusNotifierItem (`ksni`, D-Bus), not AppIndicator — AppIndicator marks the item as
+    menu-only, so tray hosts never pass a left click to the app. Middle click opens the window. Works with KDE,
+    waybar, quickshell and other SNI hosts; GNOME needs the "AppIndicator and KStatusNotifierItem Support"
+    extension. On Wayland apps can't place their own windows, so the popover is a **layer-shell surface**
+    (`gtk-layer-shell`, loaded at runtime): top layer, keyboard on demand, anchored to the screen corner nearest the
+    click (below a top panel, above a bottom one) and centred on the click. Some hosts (Quickshell-based shells
+    such as DankMaterialShell) send the click as (0, 0); then Usaige shows an invisible full-screen overlay surface
+    for a moment, reads the pointer position from it (Wayland tells apps where the pointer is only over their own
+    surfaces) and uses that instead; if nothing arrives within 250 ms it falls back to the top-right corner. Without
+    layer-shell (GNOME, or the library missing) the compositor places it; on X11 it opens at the click, or at the
+    pointer when the host sends (0, 0).
+- No widgets on Windows and Linux.
+- Files: `%LOCALAPPDATA%\app.usaige\` (Windows; the app itself installs to `%LOCALAPPDATA%\Usaige\`),
+  `~/.config/usaige/` (Linux): `settings.json` (connected
+  providers, favorite, collapsed cards, Show in tray) and `usage.json` (last usage, shown at the next launch).
+  Owner-only on Linux (`0600` files in a `0700` folder).
+- Secrets: Usaige's Cursor key in Windows Credential Manager or the Linux Secret Service (GNOME Keyring, KWallet,
+  KeePassXC), service `app.usaige`, account `cursor`. Linux without a Secret Service (common with tiling window
+  managers): an owner-only file `~/.config/usaige/cursor-key.json` instead, like an SSH key.
+- Running `claude`: known install folders (Windows `%USERPROFILE%\.local\bin\claude.exe`,
+  `%APPDATA%\npm\claude.cmd`; Linux `~/.local/bin`, `~/.claude/local`, `/usr/local/bin`, `/usr/bin`, `~/.bun/bin`,
+  `~/.npm-global/bin`, `~/.volta/bin`), then PATH, then (Linux) the login shell's `command -v claude` (nvm and
+  similar setups). PATH for the child adds `claude`'s own folder (npm and nvm keep `node` next to it). Windows: no
+  console window (`CREATE_NO_WINDOW`). Runs in an empty temp folder (`usaige-claude`, `0700` on Linux).
+- HTTP (Cursor): no redirects, no cookies, no cache, https only, 20 s connect / 40 s total; TLS from the system on
+  Windows (SChannel), rustls on Linux. User agent `Usaige/<version> (Windows|Linux)`. The Cursor login opens in the
+  default browser; the key is named "Usaige (<computer name>)".
+
 ## 5. Sign-in and security
 
 Usaige **drives what the user is already signed in to**, or signs in through the provider's public login for
@@ -148,8 +209,8 @@ providers), and signing in with other apps' client ids.
 Rules (hard requirements):
 - **Never sign in as another app** (no borrowed client ids, redirect URIs, user agents or client-type headers).
 - **Never read other apps' credentials** (Keychain items, files, databases).
-- No Usaige server, no analytics, no crash reporting. Stored on the Mac only: usage numbers, plan name and account
-  email (`usage.json`), and Usaige's own Cursor key (Keychain).
+- No Usaige server, no analytics, no crash reporting. Stored on the computer only: usage numbers, plan name and account
+  email (`usage.json`), and Usaige's own Cursor key (Keychain; on Windows/Linux see §4.4).
 
 ### 5.1 Claude — through the user's Claude Code
 - **Status:** `claude auth status --json` → `loggedIn`.
@@ -168,11 +229,11 @@ Rules (hard requirements):
 - **Connect:** like `@cursor/sdk`'s login. Usaige opens `cursor.com/loginDeepControl?…&redirectTarget=sdk` with a
   PKCE S256 challenge and a one-time uuid, then polls `POST api2.cursor.sh/auth/poll` (verifier in the body, never
   in a URL; 1 s growing to 10 s; 5 min limit). The one-time session token is used once to create an API key named
-  **"Usaige (<Mac name>)"**, valid for 90 days (`DashboardService/CreateUserApiKey`), and to read the email
-  (`GetMe`), then dropped. Only the key is stored (Keychain).
+  **"Usaige (<computer name>)"**, valid for 90 days (`DashboardService/CreateUserApiKey`), and to read the email
+  (`GetMe`), then dropped. Only the key is stored (Keychain; §4.4 on Windows/Linux).
 - **Usage:** `POST /auth/exchange_user_api_key` (key → short-lived token), then `GetCurrentPeriodUsage` and
   `GetPlanInfo`.
-- **Disconnect:** forgets the key on this Mac. It stays listed in the Cursor dashboard until it expires or the user
+- **Disconnect:** forgets the key on this computer. It stays listed in the Cursor dashboard until it expires or the user
   deletes it there. An expired or deleted key → the card returns to **Connect**.
 - Teams can forbid user API keys; Usaige then shows Cursor's refusal.
 
@@ -228,19 +289,59 @@ open Usaige.xcodeproj                     # or: xcodebuild -scheme Usaige build
 ./apps/macos/scripts/package-dmg.sh       # dist/Usaige-<version>-macos.dmg
 ```
 
+Windows / Linux app (§4.4). Linux needs WebKitGTK 4.1 and librsvg to build, and gtk-layer-shell at runtime for
+the popover's placement on Wayland (Arch: `webkit2gtk-4.1 librsvg gtk-layer-shell`; Debian/Ubuntu:
+`libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libgtk-layer-shell0`); Windows needs the MSVC Build Tools and WebView2 (built into
+Windows 10/11).
+
+```sh
+cargo run -p usaige-desktop                              # run from source
+cargo test -p usaige-desktop                             # app tests (live Claude check: -- --ignored live)
+cd apps/windows-linux && npx @tauri-apps/cli@2.13.1 build  # installers in target/release/bundle/
+./apps/windows-linux/scripts/make-icons.sh                 # icons/ from design/usaige-icon.svg
+```
+
+Linux release builds strip the binary with `CARGO_PROFILE_RELEASE_STRIP=symbols` (set in CI; ~8 MB smaller). It is
+not in `Cargo.toml` because the macOS build must not strip (see the toolchain note below); Windows binaries keep
+their symbols in a separate PDB anyway. Linux packages: `.deb` and `.rpm` use the system's WebKitGTK (~6 MB) and
+depend on gtk-layer-shell (`libgtk-layer-shell0`; for rpm the soname `libgtk-layer-shell.so.0`, so it installs on
+Fedora and openSUSE alike); the `.AppImage` bundles WebKitGTK and its libraries (~110 MB) and runs on any
+distribution. gtk-layer-shell is loaded at runtime, so the build adds it to the AppImage explicitly (`--config` with
+`bundle.linux.appimage.files`).
+
 Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "thin"` and `strip = false`
 (also for build scripts and proc-macros); Apple's `strip` otherwise produces proc-macro dylibs that fail to load.
 
 ## 9. Distribution
 - GitHub Releases, built by `.github/workflows/release.yml` on `v*` tags (tag must equal the app version).
-  macOS: `Usaige-<version>-macos.dmg` + `.sha256`. Later: `.exe`, `.deb`, `.AppImage`, `.apk`.
+  Files (each with a `.sha256` holding the hash and the bare file name; the install scripts depend on these names):
+  - macOS: `Usaige-<version>-macos.dmg`
+  - Windows (from 0.3): `Usaige-<version>-windows-x64-setup.exe` (NSIS, per-user install, no admin rights)
+  - Linux (from 0.3): `Usaige-<version>-linux-amd64.deb`, `Usaige-<version>-linux-x86_64.rpm`,
+    `Usaige-<version>-linux-x86_64.AppImage`
+  - Android (M6): `.apk`
+  The Windows and Linux jobs run only for tags from `v0.3.0` (earlier tags are macOS-only) and after the macOS job,
+  which creates the release.
 - Google Play: Android only (M6).
 - macOS signing: **ad-hoc, not notarized — by decision, no paid Apple Developer Program.** macOS therefore blocks
   the first launch ("Apple could not verify…"): **Done**, then System Settings → Privacy & Security → **Open
   Anyway** (macOS 15+), right-click → Open on macOS 14, or `xattr -dr com.apple.quarantine /Applications/Usaige.app`.
   The README explains this; the `.sha256` file lets users check the download.
-- **Install script** (`install.sh`, recommended): `curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash`.
-  Downloads the latest (or `USAIGE_VERSION`) release with curl (https only), checks the `.sha256` and
+- **Install scripts** (recommended). Every download is checked against its `.sha256` before anything is installed;
+  `USAIGE_VERSION` picks a version instead of the latest. A release without a build for the platform ends with a
+  link to the releases page.
+  - macOS and Linux: `curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash`
+    (Git Bash on Windows points to the PowerShell command).
+  - Windows: `irm https://raw.githubusercontent.com/elnurastanov/usaige/main/install.ps1 | iex` (`install.ps1`).
+    Downloads the setup `.exe` with PowerShell (no "downloaded from the internet" mark, so no SmartScreen block),
+    quits a running copy, runs the installer silently for the current user (`/S`, no admin rights) and starts Usaige.
+  - Linux (x86-64): apt → the `.deb` (`sudo apt-get install`), dnf / zypper → the `.rpm` (`sudo dnf install`,
+    `zypper --allow-unsigned-rpm`: release packages aren't GPG-signed, the checksum is the check), anything else
+    (Arch, …) → the AppImage, unpacked (`--appimage-extract`, so no FUSE needed) into
+    `~/.local/share/usaige/app`, with `~/.local/bin/usaige` and a menu entry, no sudo.
+    `USAIGE_LINUX_FORMAT=deb|rpm|appimage` overrides the choice. Quits a running copy, starts the new one when a
+    desktop session is there, and points GNOME users to the AppIndicator extension.
+  - macOS: downloads the latest (or `USAIGE_VERSION`) release with curl (https only), checks the `.sha256` and
   `codesign --verify`, mounts the dmg read-only, replaces `/Applications/Usaige.app` (or `~/Applications` when
   `/Applications` isn't writable; an existing copy is updated in place), quits a running copy first and opens the
   app. No sudo. curl downloads carry no quarantine mark, so Gatekeeper doesn't block the first launch; users trust
@@ -253,12 +354,16 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   (`/usaige` redirects to `/usaige/`). `_headers` sets the security headers; `sitemap.xml`, `og.png` (1200×630 link
   preview) and JSON-LD `SoftwareApplication` cover search and sharing. On each release update the page's `.dmg` /
   `.sha256` links and `softwareVersion`.
-- Windows builds will be unsigned at first (SmartScreen warning).
+- Windows builds will be unsigned at first (SmartScreen warning). Until M4 ships, Windows and Linux installers are
+  CI artifacts only; the release workflow gets `.exe`, `.deb`, `.rpm` and `.AppImage` jobs with the 0.3 release.
 
 ## 10. Testing
 - Core: unit tests with recorded response fixtures (`core/tests/fixtures/`), status mapping, plan labels.
 - CI (`.github/workflows/ci.yml`): `cargo fmt --check`, `clippy -D warnings`, `cargo test` on Linux; macOS app build
-  on `macos-26` (Xcode 26+ is needed for the `.icon` app icon).
+  on `macos-26` (Xcode 26+ is needed for the `.icon` app icon); Windows/Linux app: clippy, tests and installers on
+  `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`), uploaded as workflow artifacts.
+- Windows/Linux app: unit tests for the process runner, formatting, settings files, PKCE and the tray ring; an
+  ignored live test reads usage from the computer's Claude Code.
 - Manual check per release: connect each provider, see meters in the window, menu bar ring and all widget sizes;
   Cancel and timeout leave the card on Connect; Disconnect forgets the provider; the menu bar switch hides and shows
   the menu bar item.

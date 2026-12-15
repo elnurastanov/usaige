@@ -1,0 +1,292 @@
+//! What the window and the tray show, and how numbers are written.
+
+use serde::{Deserialize, Serialize};
+use usaige_core::{MeterUnit, UsageSnapshot};
+
+/// Providers Usaige knows. The serialized name is the core's provider id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProviderId {
+    Anthropic,
+    Cursor,
+}
+
+impl ProviderId {
+    pub const ALL: [ProviderId; 2] = [ProviderId::Anthropic, ProviderId::Cursor];
+
+    pub fn display_name(self) -> &'static str {
+        match self {
+            ProviderId::Anthropic => "Claude",
+            ProviderId::Cursor => "Cursor",
+        }
+    }
+
+    fn from_core(id: &str) -> Option<Self> {
+        match id {
+            "anthropic" => Some(ProviderId::Anthropic),
+            "cursor" => Some(ProviderId::Cursor),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Unit {
+    Percent,
+    Cents,
+    Requests,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredMeter {
+    pub id: String,
+    pub label: String,
+    pub used_percent: Option<f64>,
+    pub used: Option<f64>,
+    pub limit: Option<f64>,
+    pub unit: Unit,
+    /// Unix seconds.
+    pub resets_at: Option<i64>,
+    /// Length of the window that ends at `resets_at` (5 h, 7 days, the billing cycle).
+    pub window_seconds: Option<i64>,
+}
+
+impl StoredMeter {
+    /// Share of the window still to go before the reset, 0…1. `None` when the window or reset time is unknown.
+    pub fn time_left_fraction(&self, now: i64) -> Option<f64> {
+        let (reset, window) = (self.resets_at?, self.window_seconds?);
+        (window > 0).then(|| ((reset - now) as f64 / window as f64).clamp(0.0, 1.0))
+    }
+}
+
+/// What the app last knew about one provider.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredUsage {
+    pub provider: ProviderId,
+    pub plan: Option<String>,
+    pub account: Option<String>,
+    pub meters: Vec<StoredMeter>,
+    /// Unix seconds.
+    pub fetched_at: Option<i64>,
+    /// Last refresh error.
+    pub error: Option<String>,
+}
+
+impl StoredUsage {
+    pub fn empty(provider: ProviderId) -> Self {
+        StoredUsage {
+            provider,
+            plan: None,
+            account: None,
+            meters: Vec::new(),
+            fetched_at: None,
+            error: None,
+        }
+    }
+
+    /// The meter that matters most: Claude's 5-hour session, Cursor's included usage (the core lists it first).
+    pub fn primary_meter(&self) -> Option<&StoredMeter> {
+        self.meters
+            .iter()
+            .find(|m| m.used_percent.is_some())
+            .or(self.meters.first())
+    }
+
+    pub fn from_snapshot(s: UsageSnapshot, fallback: ProviderId) -> Self {
+        StoredUsage {
+            provider: ProviderId::from_core(&s.provider).unwrap_or(fallback),
+            plan: s.plan,
+            account: s.account,
+            meters: s
+                .meters
+                .into_iter()
+                .map(|m| StoredMeter {
+                    id: m.id,
+                    label: m.label,
+                    used_percent: m.used_percent,
+                    used: m.used,
+                    limit: m.limit,
+                    unit: match m.unit {
+                        MeterUnit::Percent => Unit::Percent,
+                        MeterUnit::Cents => Unit::Cents,
+                        MeterUnit::Requests => Unit::Requests,
+                    },
+                    resets_at: m.resets_at,
+                    window_seconds: m.window_seconds,
+                })
+                .collect(),
+            fetched_at: Some(s.fetched_at),
+            error: None,
+        }
+    }
+}
+
+/// One provider card.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderState {
+    pub id: ProviderId,
+    pub name: &'static str,
+    pub connected: bool,
+    /// Waiting for the user to finish signing in in the browser.
+    pub signing_in: bool,
+    pub busy: bool,
+    pub usage: Option<StoredUsage>,
+    pub error: Option<String>,
+    pub favorite: bool,
+    pub collapsed: bool,
+}
+
+/// Everything the window shows; sent with every change (`state` event).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    pub providers: Vec<ProviderState>,
+    /// Unix seconds.
+    pub last_refresh: Option<i64>,
+    pub refreshing: bool,
+    pub show_in_tray: bool,
+    pub version: &'static str,
+    pub platform: &'static str,
+}
+
+impl View {
+    pub fn favorite(&self) -> Option<&ProviderState> {
+        self.providers.iter().find(|p| p.favorite)
+    }
+
+    /// Connected providers, favorite first.
+    pub fn connected_favorite_first(&self) -> Vec<&ProviderState> {
+        let mut list: Vec<&ProviderState> = self.providers.iter().filter(|p| p.connected).collect();
+        list.sort_by_key(|p| !p.favorite);
+        list
+    }
+}
+
+// MARK: - Formatting (same rules as the macOS app, SPEC §3.4)
+
+/// One decimal below 10 % when fractional ("3.5%"), else whole numbers.
+pub fn percent(value: f64) -> String {
+    if value < 10.0 && value.round() != value {
+        format!("{value:.1}%")
+    } else {
+        format!("{}%", value.round() as i64)
+    }
+}
+
+pub fn amount(value: f64, unit: Unit) -> String {
+    match unit {
+        Unit::Cents => dollars(value / 100.0),
+        Unit::Requests => format!("{}", value.round() as i64),
+        Unit::Percent => percent(value),
+    }
+}
+
+fn dollars(value: f64) -> String {
+    if value >= 100.0 {
+        format!("${}", group_thousands(value.round() as i64))
+    } else {
+        format!("${value:.2}")
+    }
+}
+
+fn group_thousands(n: i64) -> String {
+    let digits = n.abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 {
+        format!("-{out}")
+    } else {
+        out
+    }
+}
+
+/// "4h 12m", "2d 5h", "now".
+pub fn countdown(to: i64, now: i64) -> String {
+    let seconds = to - now;
+    if seconds <= 0 {
+        return "now".into();
+    }
+    let (days, hours, minutes) = (
+        seconds / 86_400,
+        (seconds % 86_400) / 3_600,
+        (seconds % 3_600) / 60,
+    );
+    if days > 0 {
+        format!("{days}d {hours}h")
+    } else if hours > 0 {
+        format!("{hours}h {minutes}m")
+    } else {
+        format!("{}m", minutes.max(1))
+    }
+}
+
+/// "54% · resets in 2h 10m", "$12.00 of $20.00 · 60% · resets in 3d 4h".
+pub fn meter_summary(m: &StoredMeter, now: i64) -> String {
+    let mut parts = Vec::new();
+    if let (Some(used), true) = (m.used, m.unit != Unit::Percent) {
+        parts.push(match m.limit {
+            Some(limit) => format!("{} of {}", amount(used, m.unit), amount(limit, m.unit)),
+            None => format!("{} used", amount(used, m.unit)),
+        });
+    }
+    if let Some(p) = m.used_percent {
+        parts.push(percent(p));
+    }
+    if let Some(reset) = m.resets_at {
+        parts.push(format!("resets in {}", countdown(reset, now)));
+    }
+    parts.join(" · ")
+}
+
+pub fn now_unix() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats() {
+        assert_eq!(percent(3.5), "3.5%");
+        assert_eq!(percent(54.0), "54%");
+        assert_eq!(percent(53.7), "54%");
+        assert_eq!(percent(100.0), "100%");
+        assert_eq!(amount(1234.0, Unit::Cents), "$12.34");
+        assert_eq!(amount(123_456.0, Unit::Cents), "$1,235");
+        assert_eq!(countdown(100, 200), "now");
+        assert_eq!(countdown(30, 0), "1m");
+        assert_eq!(countdown(4 * 3600 + 12 * 60, 0), "4h 12m");
+        assert_eq!(countdown(2 * 86_400 + 5 * 3600 + 59, 0), "2d 5h");
+    }
+
+    #[test]
+    fn time_left() {
+        let m = StoredMeter {
+            id: "session".into(),
+            label: "Session (5h)".into(),
+            used_percent: Some(54.0),
+            used: None,
+            limit: None,
+            unit: Unit::Percent,
+            resets_at: Some(5 * 3600),
+            window_seconds: Some(5 * 3600),
+        };
+        assert_eq!(m.time_left_fraction(0), Some(1.0));
+        assert_eq!(m.time_left_fraction(4 * 3600), Some(0.2));
+        assert_eq!(m.time_left_fraction(6 * 3600), Some(0.0));
+        assert_eq!(meter_summary(&m, 3 * 3600), "54% · resets in 2h 0m");
+    }
+}
