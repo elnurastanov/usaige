@@ -10,8 +10,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "100"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "300"
     SWIFT_VERSION: "5.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     # Ad-hoc signing until a Developer ID is set up (see SPEC.md → Distribution).

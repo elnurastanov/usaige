@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a Release Usaige.app (universal) and packs it into dist/Usaige-<version>-macos.dmg.
+# Builds a Release Usaige.app (universal) and packs it into dist/Usaige.dmg.
 #
 #   ./apps/macos/scripts/package-dmg.sh
 #
@@ -29,7 +29,7 @@ STAGE="$(mktemp -d)"
 cp -R "$APP" "$STAGE/"
 ln -s /Applications "$STAGE/Applications"
 mkdir -p "$DIST"
-DMG="$DIST/Usaige-$VERSION-macos.dmg"
+DMG="$DIST/Usaige.dmg"
 rm -f "$DMG"
 hdiutil create -volname "Usaige $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
 rm -rf "$STAGE"

@@ -80,7 +80,8 @@ install_macos() {
   local app="Usaige.app" major dir target
   major=$(sw_vers -productVersion | cut -d. -f1)
   [ "$major" -ge 14 ] || fail "Usaige needs macOS 14 or newer."
-  local dmg="Usaige-$version-macos.dmg"
+  local dmg="Usaige.dmg"
+  case "$version" in 0.1.*|0.2.*) dmg="Usaige-$version-macos.dmg" ;; esac # older releases had the version in the name
   download "$dmg"
 
   mount="$tmp/mount"
@@ -145,14 +146,14 @@ install_linux() {
   local run
   case "$format" in
     deb)
-      local deb="Usaige-$version-linux-amd64.deb"
+      local deb="Usaige.deb"
       download "$deb"
       say "Installing the .deb (sudo may ask for your password)…"
       as_root apt-get install -y "$tmp/$deb"
       run=/usr/bin/usaige
       ;;
     rpm)
-      local rpm="Usaige-$version-linux-x86_64.rpm"
+      local rpm="Usaige.rpm"
       download "$rpm"
       say "Installing the .rpm (sudo may ask for your password)…"
       if command -v dnf >/dev/null 2>&1; then
@@ -182,7 +183,7 @@ install_linux() {
 # Unpacks the AppImage into a folder you own and adds a menu entry. Unpacked, it starts without FUSE (missing on
 # many current distributions) and a little faster. Prints the program to start.
 install_appimage() {
-  local file="Usaige-$version-linux-x86_64.AppImage"
+  local file="Usaige.AppImage"
   local data="${XDG_DATA_HOME:-$HOME/.local/share}"
   local dir="${USAIGE_INSTALL_DIR:-$data/usaige/app}"
   local bin="$HOME/.local/bin"

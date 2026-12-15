@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds the website for Cloudflare (Workers static assets or Pages): copies site/ to _site/ and fills in the
-# public address.
+# public address and the app version (from Cargo.toml, which scripts/version.sh keeps equal for every app). The
+# download links point at the latest release's Usaige.<extension> files, so they never need editing.
 #
 #   SITE_URL=https://example.com/usaige bash site/build.sh
 #
@@ -25,6 +26,12 @@ host="${rest%%/*}"
 path="${rest#"$host"}" # "" or "/usaige"
 out="_site${path}"
 
+version=$(sed -n '/^\[workspace\.package\]/,/^\[/s/^version *= *"\([^"]*\)".*/\1/p' Cargo.toml | head -n 1)
+case "$version" in
+  [0-9]*.[0-9]*.[0-9]*) ;;
+  *) echo "Couldn't read the app version from Cargo.toml" >&2; exit 1 ;;
+esac
+
 rm -rf _site
 mkdir -p "$out"
 cp -R site/. "$out/"
@@ -32,11 +39,11 @@ rm "$out/build.sh"
 if [ "$out" != "_site" ]; then mv "$out/_headers" _site/_headers; fi
 
 for f in index.html sitemap.xml; do
-  sed "s#__SITE_URL__#${site_url}#g" "site/$f" > "$out/$f"
+  sed -e "s#__SITE_URL__#${site_url}#g" -e "s#__VERSION__#${version}#g" "site/$f" > "$out/$f"
 done
 
-if grep -rl "__SITE_URL__" _site >/dev/null; then
+if grep -rlE "__(SITE_URL|VERSION)__" _site >/dev/null; then
   echo "A placeholder was left in _site/" >&2
   exit 1
 fi
-echo "Built ${out}/ for ${site_url}/"
+echo "Built ${out}/ for ${site_url}/ (Usaige ${version})"
