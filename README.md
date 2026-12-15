@@ -3,8 +3,8 @@
 # Usaige
 
 **Your AI subscription limits, at a glance.** Usaige shows how much of your Claude and Cursor plans you have used —
-session, weekly and monthly limits and when they reset — in the macOS menu bar and in widgets.
-Windows and Linux (tray app) are in development; Android comes after the desktop 1.0.
+session, weekly and monthly limits and when they reset — in the macOS menu bar and widgets, and in the Windows and
+Linux tray. Android comes after the desktop 1.0.
 
 - 🔒 **Private by design.** Claude usage comes from your own Claude Code, which keeps its own sign-in. Cursor
   signs in in your browser and gives Usaige its own API key, which you can see and revoke in your Cursor dashboard.
@@ -65,7 +65,7 @@ cd apps/macos && xcodegen generate && open Usaige.xcodeproj
 
 `./apps/macos/scripts/package-dmg.sh` builds the installer. Details in [SPEC.md](SPEC.md#8-build).
 
-### Windows and Linux (in development)
+### Windows and Linux
 
 A tray app (Tauri) on the same Rust core: the providers window plus a tray icon with your favorite provider's
 usage — click it for the usage popover, right-click to open the window or quit. On GNOME (Ubuntu) a click shows a
@@ -79,8 +79,8 @@ cargo run -p usaige-desktop                                  # run from source
 cd apps/windows-linux && npx @tauri-apps/cli@2.13.1 build    # .deb / .rpm / .AppImage or .exe in target/release/bundle/
 ```
 
-CI builds the installers on every push (workflow artifacts `usaige-linux`, `usaige-windows`). From the 0.3 release
-they install with one line, like on macOS:
+Pull-request CI uploads the installers as workflow artifacts for testing. Releases install with one line, like on
+macOS:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash   # Linux: .deb, .rpm or AppImage

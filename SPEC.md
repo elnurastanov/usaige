@@ -1,12 +1,12 @@
 # Usaige — Specification
 
 Usaige shows how much of your AI subscriptions you have used — session, weekly and monthly limits and when they
-reset — in the macOS menu bar and widgets, and later on Windows, Linux and Android.
+reset — in the macOS menu bar and widgets and in the Windows and Linux tray; Android comes later.
 
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
-- Status: **M1 (macOS MVP) v0.1.0 released; M2 landing page live; M4 (Windows & Linux) in development**
+- Status: **v0.3.0: macOS (M1), Windows and Linux (M4); M2 landing page live; next: M3 (more providers, 0.4)**
 
 ## 1. Goals
 
@@ -24,20 +24,21 @@ Non-goals (for now): team dashboards, historical analytics, cost optimisation ad
 |---|---|---|
 | **M1 — macOS MVP** | 0.1.x | Menu bar + widget + providers window; Anthropic (Claude) and Cursor |
 | M2 — Landing page | (website) | Product page with screenshots, install steps and download links to GitHub Releases; no new app version |
-| M3 — More providers | 0.2.x | OpenAI (ChatGPT/Codex), GitHub Copilot, Gemini, OpenRouter; alerts at 80/95% |
-| M4 — Windows & Linux | 0.3.x | Tray apps (Tauri) on the same Rust core; `.exe`, `.deb`, `.rpm`, `.AppImage` (in development, §4.4) |
+| M3 — More providers | 0.4.x | OpenAI (ChatGPT/Codex), GitHub Copilot, Gemini, OpenRouter; alerts at 80/95% |
+| M4 — Windows & Linux | 0.3.x | Tray apps (Tauri) on the same Rust core; `.exe`, `.deb`, `.rpm`, `.AppImage` (§4.4) |
 | M5 — 1.0 (desktop) | 1.0.0 | Polish, stability, docs |
 | M6 — Android (last) | 1.1.x | Kotlin app + home-screen widget (Glance); shows usage shared from the user's computer (LAN / Tailscale pairing) — the phone never signs in to providers; `.apk` + Google Play |
 
 Desktop first: Android and computer → phone sharing come after the desktop 1.0.
 
 Versioning: SemVer, with **one version for every app**: macOS, Windows and Linux always carry the same number, and
-every release ships all three (0.1.0 was macOS only, before the others existed). Before 1.0 the MINOR number is
-the milestone release (0.1 = M1, 0.2 = M3, 0.3 = M4; the landing page has no app version), PATCH = fixes and small
-features within it. `scripts/version.sh X.Y.Z` sets it everywhere: `Cargo.toml` (`workspace.package.version`,
-used by the core and the Windows/Linux app) and `Cargo.lock`, and `apps/macos/project.yml` (`MARKETING_VERSION`,
-and the build number `CURRENT_PROJECT_VERSION` = MAJOR × 10000 + MINOR × 100 + PATCH, so it only goes up). CI fails a
-pull request whose versions differ; a `vX.Y.Z` tag builds the release only when every app is at X.Y.Z.
+every release ships all three (0.1.0 was macOS only, before the others existed). Before 1.0 the MINOR number is the
+milestone release (0.1 = M1, 0.3 = M4, 0.4 = M3: M4 shipped first, so there is no 0.2; the landing page has no app
+version), PATCH = fixes and small features within it. `scripts/version.sh X.Y.Z` sets it everywhere: `Cargo.toml`
+(`workspace.package.version`, used by the core and the Windows/Linux app) and `Cargo.lock`, and
+`apps/macos/project.yml` (`MARKETING_VERSION`, and the build number `CURRENT_PROJECT_VERSION` =
+MAJOR × 10000 + MINOR × 100 + PATCH, so it only goes up). CI fails a pull request whose versions differ; a `vX.Y.Z` tag builds the release
+only when every app is at X.Y.Z.
 
 ## 3. User experience (macOS)
 
@@ -144,7 +145,7 @@ Data model:
   `cursor`, `AfterFirstUnlockThisDeviceOnly`).
 - Provider logos: `Shared/Assets.xcassets`, template SVGs from Simple Icons (CC0), tinted like text.
 
-### 4.4 Windows & Linux specifics (M4, in development)
+### 4.4 Windows & Linux specifics (M4)
 - Tauri 2 app in `apps/windows-linux` (crate `usaige-desktop`, binary `usaige`), using `usaige-core` directly as a
   Rust dependency. The Rust side runs the providers, keeps the state and pushes it to the window (`state` event);
   the window calls commands (`connect`, `cancel_sign_in`, `disconnect`, `refresh_all`, `set_favorite`,
@@ -368,10 +369,10 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   `__SITE_URL__` from the project's `SITE_URL` variable, so the repository doesn't name the domain; when `SITE_URL`
   has a path (`/usaige`) the page goes to `_site/usaige/`, so a route `<domain>/usaige*` serves it directly
   (`/usaige` redirects to `/usaige/`). `_headers` sets the security headers; `sitemap.xml`, `og.png` (1200×630 link
-  preview) and JSON-LD `SoftwareApplication` cover search and sharing. On each release update the page's `.dmg` /
-  `.sha256` links and `softwareVersion`.
-- Windows builds will be unsigned at first (SmartScreen warning). Until M4 ships, Windows and Linux installers are
-  CI artifacts only; the release workflow gets `.exe`, `.deb`, `.rpm` and `.AppImage` jobs with the 0.3 release.
+  preview) and JSON-LD `SoftwareApplication` cover search and sharing. On each release update the page's download
+  links (`.dmg`, `.exe`, `.deb`, `.rpm`, `.AppImage`, all with the version in their names) and `softwareVersion`.
+- Windows builds are unsigned (SmartScreen warns about an installer downloaded in a browser; `install.ps1` avoids
+  it). Pull-request CI uploads every installer as a workflow artifact for testing; releases come from tags.
 
 ## 10. Testing
 - Core: unit tests with recorded response fixtures (`core/tests/fixtures/`), status mapping, plan labels.
