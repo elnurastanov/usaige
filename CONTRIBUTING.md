@@ -12,7 +12,11 @@ Thanks for helping! A few rules keep the project healthy.
 cargo fmt --all && cargo clippy -p usaige-core --all-targets -- -D warnings && cargo test -p usaige-core
 ./apps/macos/scripts/build-core.sh && (cd apps/macos && xcodegen generate)            # macOS
 cargo clippy -p usaige-desktop --all-targets -- -D warnings && cargo test -p usaige-desktop  # Windows / Linux
+cargo audit                                                                                  # cargo install cargo-audit
 ```
+- Dependencies: stable releases only (no alpha/beta crates, no staging Wayland protocols), the version Tauri uses
+  when it uses the same crate, and no new known vulnerabilities (`cargo audit` runs in CI). Pin GitHub Actions to a
+  release's commit SHA.
 - Provider parsing belongs in `core/` with fixture tests (`core/tests/fixtures/`). Remove personal data from
   fixtures (emails, ids, org names).
 - Keep the apps thin: UI, running what the core describes (Claude Code, HTTP), storage. Behaviour changes land in

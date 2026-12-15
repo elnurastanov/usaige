@@ -139,8 +139,10 @@ fn icon(size: usize, rgba: &[u8]) -> Icon {
 }
 
 fn argb(rgba: &[u8]) -> Vec<u8> {
-    rgba.chunks_exact(4)
-        .flat_map(|p| [p[3], p[0], p[1], p[2]])
+    rgba.as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[r, g, b, a]| [a, r, g, b])
         .collect()
 }
 
