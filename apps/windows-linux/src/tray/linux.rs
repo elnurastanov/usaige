@@ -8,7 +8,9 @@ use ksni::menu::StandardItem;
 use ksni::{Icon, MenuItem, ToolTip, TrayMethods};
 use tauri::AppHandle;
 
-use super::{app_icon_png, icon_and_tooltip, menu_lines, refresh_enabled, refresh_text, SIZE};
+use super::{
+    app_icon_png, icon_and_tooltip, menu_lines, refresh_enabled, refresh_text, Look, SIZE,
+};
 use crate::model::{now_unix, View};
 use crate::popover::{self, Anchor};
 
@@ -64,7 +66,7 @@ impl ksni::Tray for Tray {
         // Several sizes, so the host picks one instead of scaling (and blurring) a single image.
         [16, 22, 24, 32, 48, 64]
             .into_iter()
-            .map(|size| icon(size, &ring.draw(size)))
+            .map(|size| icon(size, &ring.draw(size, &Look::PANEL)))
             .collect()
     }
 

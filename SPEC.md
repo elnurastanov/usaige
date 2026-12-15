@@ -152,14 +152,18 @@ Data model:
   again shows the running copy's window (single instance).
 - **Tray item** (follows Show in tray):
   - Icon: like the macOS ring (§3.2) — ring = time left until the favorite's primary limit resets, number = usage
-    percent, drawn in Rust as vectors (rounded stroke digits, about half the icon tall; three digits smaller):
-    Usaige teal `#21A9B5` (red ≥ 90 %), white number with a soft dark edge so it reads on light and dark panels.
-    Linux sends 16, 22, 24, 32, 48 and 64 px versions so the tray host doesn't blur a scaled one; Windows gets
-    32 px. The app icon while nothing is connected. Tooltip: "Used 54%, resets in 2h 10m".
+    percent, drawn in Rust as vectors (rounded stroke digits; three digits smaller) in Usaige teal `#21A9B5` (red
+    ≥ 90 %). Linux: digits about half the icon tall, white with a soft dark edge so they read on light and dark
+    panels; 16, 22, 24, 32, 48 and 64 px versions so the tray host doesn't blur a scaled one. Windows: digits a
+    little smaller (46 %), in the taskbar's own text colour (dark on a light taskbar, white on a dark one; read at
+    each redraw), drawn at the taskbar's exact icon size (16 px at 100 % scaling, 24 at 150 %, …) so Windows
+    doesn't resample it. The app icon while nothing is connected. Tooltip: "Used 54%, resets in 2h 10m".
   - **Left click: the usage popover** (`popover.html`), the same content as the macOS popover (§3.2): header with
     refresh, one section per connected provider (favorite first) with its meters and errors, "Usage updated
     <time>"; empty state with **Open Usaige**. 340 px wide, as tall as its content, borderless, always on top, not
-    in the taskbar. Hides when it loses focus, on Escape, or on another click on the icon.
+    in the taskbar. Hides when it loses focus, on Escape, or on another click on the icon. (Windows: when another
+    window comes to the front, checked ten times a second while it shows; Tauri reports WebView2's focus changes as
+    the window's, and those closed the popover as it opened.)
   - Popover look: a rounded panel (12 px) with a thin border and a soft shadow. Its **background, text and font
     follow the desktop**; Usaige's own colours (accent, provider and meter colours) never change. Linux: the GTK
     theme's popover (or window) colours and interface font, read each time the popover gains focus; the window is
@@ -187,8 +191,9 @@ Data model:
 - No widgets on Windows and Linux.
 - Files: `%LOCALAPPDATA%\app.usaige\` (Windows; the app itself installs to `%LOCALAPPDATA%\Usaige\`),
   `~/.config/usaige/` (Linux): `settings.json` (connected
-  providers, favorite, collapsed cards, Show in tray) and `usage.json` (last usage, shown at the next launch).
-  Owner-only on Linux (`0600` files in a `0700` folder).
+  providers, favorite, collapsed cards, Show in tray), `usage.json` (last usage, shown at the next launch) and
+  `usaige.log` (Usaige's info, warning and error messages and panics, so a crash can be reported; Windows release
+  builds have no console; started afresh past 256 KB). Owner-only on Linux (`0600` files in a `0700` folder).
 - Secrets: Usaige's Cursor key in Windows Credential Manager or the Linux Secret Service (GNOME Keyring, KWallet,
   KeePassXC), service `app.usaige`, account `cursor`. Linux without a Secret Service (common with tiling window
   managers): an owner-only file `~/.config/usaige/cursor-key.json` instead, like an SSH key.

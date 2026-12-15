@@ -7,9 +7,10 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Wry};
 
-use super::{app_icon_png, icon_and_tooltip, menu_lines, refresh_enabled, refresh_text, SIZE};
+use super::{app_icon_png, icon_and_tooltip, menu_lines, refresh_enabled, refresh_text, Look};
 use crate::model::{now_unix, View};
 use crate::popover::{self, Anchor};
+use crate::support::win32;
 
 const TRAY: &str = "main";
 
@@ -79,8 +80,11 @@ fn apply(app: &AppHandle, view: &View) {
     let _ = tray.set_visible(view.show_in_tray);
     match icon_and_tooltip(view) {
         Some((ring, tip)) => {
-            let rgba = ring.draw(SIZE);
-            let _ = tray.set_icon(Some(Image::new_owned(rgba, SIZE as u32, SIZE as u32)));
+            // Drawn at the taskbar's icon size and in its colours; asked again at every redraw (each minute), so
+            // scaling and light/dark changes show up.
+            let size = win32::tray_icon_size();
+            let rgba = ring.draw(size, &Look::taskbar(win32::light_taskbar()));
+            let _ = tray.set_icon(Some(Image::new_owned(rgba, size as u32, size as u32)));
             let _ = tray.set_tooltip(Some(tip));
         }
         None => {

@@ -1,5 +1,6 @@
 //! The usage popover: a small borderless window by the tray icon, like the macOS menu bar popover (SPEC §3.2).
-//! A tray click toggles it; it hides when it loses focus or on Escape.
+//! A tray click toggles it; it hides when it loses focus (Windows: when another window comes to the front) or on
+//! Escape.
 //!
 //! Placement:
 //! - Windows: centred on the tray icon, above it (taskbar at the bottom) or below it (taskbar at the top).
@@ -104,6 +105,8 @@ pub fn toggle(app: &AppHandle, anchor: Anchor) {
 fn show(window: &WebviewWindow) {
     let _ = window.show();
     let _ = window.set_focus();
+    #[cfg(windows)]
+    watch(window.clone());
 }
 
 /// Hides the popover. Main thread.
@@ -119,12 +122,49 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
-/// The popover lost focus (the user clicked elsewhere): hide it.
+/// The popover lost focus (the user clicked elsewhere): hide it. Linux only; Windows watches the window in front
+/// instead (`watch`).
 pub fn blurred(window: &WebviewWindow) {
+    if cfg!(windows) {
+        return;
+    }
     if window.is_visible().unwrap_or(false) {
         *LAST_BLUR.lock().unwrap() = Some(Instant::now());
         conceal(window);
     }
+}
+
+/// Windows: hides the popover once another window comes to the front (a click elsewhere, the taskbar, Alt+Tab).
+///
+/// Not the focus events: Tauri reports WebView2's focus as the window's, and WebView2 can lose focus while the popover
+/// is still in front (as it is being shown), which closed the popover as soon as it opened. This asks Windows which
+/// window is in front, ten times a second while the popover shows; it starts once the popover has been in front, so a
+/// popover Windows didn't let come to the front stays until the next tray click.
+#[cfg(windows)]
+fn watch(window: WebviewWindow) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SHOWN: AtomicU64 = AtomicU64::new(0);
+    let id = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn(async move {
+        let mut was_in_front = false;
+        loop {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if SHOWN.load(Ordering::SeqCst) != id || !window.is_visible().unwrap_or(false) {
+                return; // hidden, or shown again (that watcher takes over)
+            }
+            let in_front = window
+                .hwnd()
+                .is_ok_and(|hwnd| crate::support::win32::is_foreground(hwnd.0));
+            if in_front {
+                was_in_front = true;
+            } else if was_in_front {
+                *LAST_BLUR.lock().unwrap() = Some(Instant::now());
+                let w = window.clone();
+                let _ = window.run_on_main_thread(move || conceal(&w));
+                return;
+            }
+        }
+    });
 }
 
 /// The page asks for the panel's height, so the popover has no empty space or scrollbar. Main thread.
@@ -134,9 +174,13 @@ pub fn resize(app: &AppHandle, height: f64) {
         *HEIGHT.lock().unwrap() = height;
         let _ = w.set_size(LogicalSize::new(WIDTH + 2.0 * INSET, height + 2.0 * INSET));
         #[cfg(windows)]
-        if let Some(anchor) = *LAST_ANCHOR.lock().unwrap() {
-            // Keep the bottom edge on the taskbar when the content grows.
-            place(&w, anchor);
+        {
+            // Copied out first: `place` takes the lock too (holding it here hung the app).
+            let anchor = *LAST_ANCHOR.lock().unwrap();
+            if let Some(anchor) = anchor {
+                // Keep the bottom edge on the taskbar when the content grows.
+                place(&w, anchor);
+            }
         }
         #[cfg(target_os = "linux")]
         if w.is_visible().unwrap_or(false) {

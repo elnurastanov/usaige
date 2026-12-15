@@ -106,7 +106,7 @@ pub fn write_private(path: &Path, data: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
-fn create_private_dir(folder: &Path) -> std::io::Result<()> {
+pub fn create_private_dir(folder: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(folder)?;
     #[cfg(unix)]
     {
