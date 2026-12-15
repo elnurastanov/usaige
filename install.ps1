@@ -38,7 +38,7 @@
     }
     if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "Unexpected version: $tag" }
     $version = $tag.Substring(1)
-    $name = "Usaige-$version-windows-x64-setup.exe"
+    $name = 'Usaige.exe'
     $base = "https://github.com/$repo/releases/download/$tag"
 
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ('usaige-install-' + [Guid]::NewGuid())

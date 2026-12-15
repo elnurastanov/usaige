@@ -41,7 +41,7 @@ the GitHub release instead of Apple's check, so read the script first if you lik
 
 **Or by hand:**
 
-1. Download `Usaige-<version>-macos.dmg` from [Releases](https://github.com/elnurastanov/usaige/releases).
+1. Download `Usaige.dmg` from [Releases](https://github.com/elnurastanov/usaige/releases).
 2. Drag **Usaige** to Applications.
 3. macOS blocks the first launch ("Apple could not verify…"). Click **Done** (not Move to Trash), then go to
    System Settings → Privacy & Security → **Open Anyway** (on macOS 14: right-click Usaige → **Open**). Once per

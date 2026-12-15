@@ -100,7 +100,7 @@ only when every app is at X.Y.Z.
 core/                 Rust crate usaige-core (shared by all platforms, exported with UniFFI)
 apps/macos/           SwiftUI app + WidgetKit extension (XcodeGen project.yml)
   scripts/build-core.sh    → Frameworks/UsaigeCore.xcframework (arm64 + x86_64) + Generated/usaige_core.swift
-  scripts/package-dmg.sh   → dist/Usaige-<version>-macos.dmg
+  scripts/package-dmg.sh   → dist/Usaige.dmg
 apps/windows-linux/   (M4) Tauri 2 tray app using core as a Rust dependency (§4.4)
   ui/                     the window: one static page (HTML/CSS/JS, no build step)
   scripts/make-icons.sh   → icons/ (PNG + ICO) from design/usaige-icon.svg
@@ -301,7 +301,7 @@ cargo test -p usaige-core                 # core tests
 ./apps/macos/scripts/build-core.sh        # XCFramework + Swift bindings
 cd apps/macos && xcodegen generate        # Usaige.xcodeproj (git-ignored)
 open Usaige.xcodeproj                     # or: xcodebuild -scheme Usaige build
-./apps/macos/scripts/package-dmg.sh       # dist/Usaige-<version>-macos.dmg
+./apps/macos/scripts/package-dmg.sh       # dist/Usaige.dmg
 ```
 
 Windows / Linux app (§4.4). Linux needs WebKitGTK 4.1 and librsvg to build, and gtk-layer-shell at runtime for
@@ -331,12 +331,13 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 
 ## 9. Distribution
 - GitHub Releases, built by `.github/workflows/release.yml` on `v*` tags (tag must equal the app version).
-  Files (each with a `.sha256` holding the hash and the bare file name; the install scripts depend on these names):
-  - macOS: `Usaige-<version>-macos.dmg`
-  - Windows (from 0.3): `Usaige-<version>-windows-x64-setup.exe` (NSIS, per-user install, no admin rights)
-  - Linux (from 0.3): `Usaige-<version>-linux-amd64.deb`, `Usaige-<version>-linux-x86_64.rpm`,
-    `Usaige-<version>-linux-x86_64.AppImage`
-  - Android (M6): `.apk`
+  Files are named `Usaige.<extension>`, the same in every release, so `releases/latest/download/Usaige.<extension>`
+  always gets the newest one (the site and the install scripts depend on these names). Each has a `.sha256` holding
+  the hash and the bare file name.
+  - macOS: `Usaige.dmg` (0.1.0 still has its old name, `Usaige-0.1.0-macos.dmg`)
+  - Windows (from 0.3): `Usaige.exe` (NSIS, per-user install, no admin rights; x64)
+  - Linux (from 0.3, x86-64): `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage`
+  - Android (M6): `Usaige.apk`
   Every release from 0.3.0 has all of them (0.1.0 was macOS only). The three builds run in parallel and the release
   is published only when all of them succeed, so the install scripts never find a latest release without their file.
 - Google Play: Android only (M6).
@@ -369,8 +370,9 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   `__SITE_URL__` from the project's `SITE_URL` variable, so the repository doesn't name the domain; when `SITE_URL`
   has a path (`/usaige`) the page goes to `_site/usaige/`, so a route `<domain>/usaige*` serves it directly
   (`/usaige` redirects to `/usaige/`). `_headers` sets the security headers; `sitemap.xml`, `og.png` (1200×630 link
-  preview) and JSON-LD `SoftwareApplication` cover search and sharing. On each release update the page's download
-  links (`.dmg`, `.exe`, `.deb`, `.rpm`, `.AppImage`, all with the version in their names) and `softwareVersion`.
+  preview) and JSON-LD `SoftwareApplication` cover search and sharing. Nothing on the page changes per release: the
+  download links go to `releases/latest/download/Usaige.<extension>`, and `build.sh` fills `__VERSION__` (shown
+  version, `softwareVersion`) from `Cargo.toml`.
 - Windows builds are unsigned (SmartScreen warns about an installer downloaded in a browser; `install.ps1` avoids
   it). Pull-request CI uploads every installer as a workflow artifact for testing; releases come from tags.
 
