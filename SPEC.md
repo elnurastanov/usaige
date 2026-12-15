@@ -173,10 +173,14 @@ Data model:
     maps; elsewhere (GNOME, X11) it is opaque. Windows: light/dark from the system and the Acrylic material Windows
     uses for its own tray flyouts, with the system's frame, corners and shadow. (`ext-background-effect-v1` is
     still a staging protocol, so it isn't used yet.)
-  - Right click: menu with every connected provider — "Claude · Pro", one line per meter ("Session (5h): 54% ·
-    resets in 2h 10m") and its error — then **Refresh now**, **Open Usaige**, **Quit Usaige**.
+  - Right click: menu with **Open Usaige**, then **Quit Usaige** (like macOS, §3.2). **GNOME only**
+    (`XDG_CURRENT_DESKTOP` lists `GNOME`, e.g. `ubuntu:GNOME`), the menu also lists every connected provider —
+    "Claude · Pro", one line per meter ("Session (5h): 54% · resets in 2h 10m") and its error — and **Refresh
+    now** first. GNOME's tray extension opens the menu on a left click too and passes only a double click to the
+    app, and GNOME puts the popover in the middle of the screen (no layer-shell), so there the menu is where the
+    usage is; a double click still opens the popover.
   - Windows: Tauri's tray icon; the popover sits centred on the icon, above the taskbar (below it when the taskbar
-    is at the top). Menu texts are updated in place every minute (a rebuilt menu would close under the pointer).
+    is at the top).
   - Linux: Usaige's own StatusNotifierItem (`ksni`, D-Bus), not AppIndicator — AppIndicator marks the item as
     menu-only, so tray hosts never pass a left click to the app. Middle click opens the window. Works with KDE,
     waybar, quickshell and other SNI hosts; GNOME needs the "AppIndicator and KStatusNotifierItem Support"

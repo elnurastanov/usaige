@@ -1,6 +1,7 @@
 //! The tray item: an icon with the favorite provider's primary meter. A left click opens the usage popover (like the
-//! macOS menu bar popover); the context menu (right click) lists every connected provider's meters, then Refresh
-//! now, Open Usaige and Quit Usaige. Follows the "Show in tray" switch.
+//! macOS menu bar popover); the context menu (right click) has Open Usaige and Quit Usaige. On GNOME the menu also
+//! lists every connected provider's meters and Refresh now (see `linux::usage_in_menu`). Follows the "Show in tray"
+//! switch.
 //!
 //! Like the macOS menu bar ring (SPEC §3.2): the **ring is the time left until the limit resets** (full right
 //! after a reset, empty at the reset), the **number is the usage percent**. Without a known window length the ring
@@ -55,55 +56,6 @@ fn icon_and_tooltip(view: &View) -> Option<(Ring, String)> {
         tip.push_str(&format!(", resets in {}", model::countdown(reset, now)));
     }
     Some((Ring { percent, fill }, tip))
-}
-
-fn refresh_text(view: &View) -> &'static str {
-    if view.refreshing {
-        "Refreshing…"
-    } else {
-        "Refresh now"
-    }
-}
-
-fn refresh_enabled(view: &View) -> bool {
-    !view.refreshing && view.providers.iter().any(|p| p.connected)
-}
-
-/// The usage lines (disabled items): per connected provider, favorite first, a header and one line per meter.
-/// Returns the menu's shape (one key per line) and the texts.
-fn menu_lines(view: &View, now: i64) -> (Vec<String>, Vec<String>) {
-    let mut shape = Vec::new();
-    let mut texts = Vec::new();
-    let providers = view.connected_favorite_first();
-    if providers.is_empty() {
-        shape.push("empty".into());
-        texts.push("No providers connected: open Usaige and click Connect".into());
-    }
-    for p in providers {
-        let mut header = p.name.to_string();
-        if let Some(plan) = p.usage.as_ref().and_then(|u| u.plan.as_ref()) {
-            header.push_str(&format!(" · {plan}"));
-        }
-        shape.push(format!("{:?}", p.id));
-        texts.push(header);
-        for m in p.usage.iter().flat_map(|u| &u.meters) {
-            shape.push(format!("{:?}.{}", p.id, m.id));
-            texts.push(format!("    {}: {}", m.label, model::meter_summary(m, now)));
-        }
-        if let Some(error) = &p.error {
-            shape.push(format!("{:?}.error", p.id));
-            texts.push(format!("    ⚠ {}", shorten(error, 70)));
-        }
-    }
-    (shape, texts)
-}
-
-fn shorten(text: &str, max: usize) -> String {
-    if text.chars().count() > max {
-        format!("{}…", text.chars().take(max).collect::<String>())
-    } else {
-        text.to_string()
-    }
 }
 
 /// The app icon (32×32 PNG) for the tray while nothing is connected.

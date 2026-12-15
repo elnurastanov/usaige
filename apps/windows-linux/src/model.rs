@@ -159,6 +159,7 @@ impl View {
     }
 
     /// Connected providers, favorite first.
+    #[cfg_attr(windows, allow(dead_code))] // the GNOME tray menu only
     pub fn connected_favorite_first(&self) -> Vec<&ProviderState> {
         let mut list: Vec<&ProviderState> = self.providers.iter().filter(|p| p.connected).collect();
         list.sort_by_key(|p| !p.favorite);
@@ -177,6 +178,7 @@ pub fn percent(value: f64) -> String {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))] // the GNOME tray menu only
 pub fn amount(value: f64, unit: Unit) -> String {
     match unit {
         Unit::Cents => dollars(value / 100.0),
@@ -185,6 +187,7 @@ pub fn amount(value: f64, unit: Unit) -> String {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))] // the GNOME tray menu only
 fn dollars(value: f64) -> String {
     if value >= 100.0 {
         format!("${}", group_thousands(value.round() as i64))
@@ -193,6 +196,7 @@ fn dollars(value: f64) -> String {
     }
 }
 
+#[cfg_attr(windows, allow(dead_code))] // the GNOME tray menu only
 fn group_thousands(n: i64) -> String {
     let digits = n.abs().to_string();
     let mut out = String::new();
@@ -230,6 +234,7 @@ pub fn countdown(to: i64, now: i64) -> String {
 }
 
 /// "54% · resets in 2h 10m", "$12.00 of $20.00 · 60% · resets in 3d 4h".
+#[cfg_attr(windows, allow(dead_code))] // the GNOME tray menu only
 pub fn meter_summary(m: &StoredMeter, now: i64) -> String {
     let mut parts = Vec::new();
     if let (Some(used), true) = (m.used, m.unit != Unit::Percent) {

@@ -68,7 +68,9 @@ cd apps/macos && xcodegen generate && open Usaige.xcodeproj
 ### Windows and Linux (in development)
 
 A tray app (Tauri) on the same Rust core: the providers window plus a tray icon with your favorite provider's
-usage — click it for the usage popover, right-click for a menu with every provider's limits. Needs Rust stable; on
+usage — click it for the usage popover, right-click to open the window or quit. On GNOME (Ubuntu) a click shows a
+menu with every provider's limits instead (GNOME's tray opens menus on a left click), and a double click opens the
+popover. Needs Rust stable; on
 Linux also WebKitGTK 4.1, librsvg and gtk-layer-shell (Debian/Ubuntu: `libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev
 libgtk-layer-shell0`, and `libayatana-appindicator3-dev` to build the packages), on Windows the MSVC Build Tools.
 
