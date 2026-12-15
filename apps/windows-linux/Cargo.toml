@@ -1,0 +1,51 @@
+[package]
+name = "usaige-desktop"
+description = "Usaige for Windows and Linux: AI subscription limits in the system tray."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+default-run = "usaige"
+
+[[bin]]
+name = "usaige"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+usaige-core = { path = "../../core" }
+tauri = { version = "2", features = ["image-png"] }
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["process", "io-util", "time", "sync", "macros", "rt"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+log = "0.4"
+
+# TLS: the system's own on Windows (SChannel), rustls on Linux (no OpenSSL dependency).
+[target.'cfg(target_os = "linux")'.dependencies]
+# Own StatusNotifierItem: a left click opens the popover (AppIndicator only ever shows a menu).
+ksni = { version = "0.3", default-features = false, features = ["tokio"] }
+# gtk-layer-shell is loaded at runtime when present (popover placement on Wayland).
+libloading = "0.8"
+gtk = "0.18"
+glib = "0.18"
+# Background blur behind the popover, over GTK's own Wayland connection (libwayland is loaded at runtime).
+wayland-client = "0.31"
+wayland-backend = { version = "0.3", features = ["client_system", "dlopen"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-protocols-plasma = { version = "0.3", features = ["client"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
+
+[target.'cfg(windows)'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+reqwest = { version = "0.12", default-features = false, features = ["native-tls"] }
+keyring = { version = "3", features = ["windows-native"] }

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Usaige</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="common.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="header">
+    <img class="app-icon" src="icons/usaige.svg" alt="" width="44" height="44">
+    <div>
+      <h1 class="brand">Us<span>ai</span>ge</h1>
+      <p class="tagline">Your AI subscription limits in one place.</p>
+    </div>
+  </header>
+
+  <section class="settings">
+    <label class="setting">
+      <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 15h18"/><circle cx="17" cy="17" r="0.6"/></svg>
+      <span class="setting-text">
+        <span id="tray-title">Show in tray</span>
+        <small>Icon shows your favorite provider's usage</small>
+      </span>
+      <input type="checkbox" role="switch" id="show-in-tray" aria-labelledby="tray-title">
+    </label>
+    <h2 class="section-title">Providers</h2>
+  </section>
+
+  <main id="providers" class="providers" aria-live="polite"></main>
+
+  <footer class="footer">
+    <span id="updated"></span>
+    <button id="refresh" type="button" title="Fetch the latest usage from every connected provider now.">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      <span>Refresh now</span>
+    </button>
+  </footer>
+</body>
+</html>

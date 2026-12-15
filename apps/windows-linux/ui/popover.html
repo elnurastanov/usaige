@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Usaige</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="popover.css">
+  <script src="common.js" defer></script>
+  <script src="popover.js" defer></script>
+</head>
+<body class="popover">
+  <div id="panel" class="panel">
+    <header class="pop-header">
+      <span class="brand">Us<span>ai</span>ge</span>
+      <button id="refresh" type="button" class="icon-button" title="Fetch the latest usage now (it also refreshes every 5 minutes)." aria-label="Refresh now">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      </button>
+    </header>
+    <main id="sections" class="pop-sections" aria-live="polite"></main>
+    <footer id="footer" class="pop-footer" hidden></footer>
+  </div>
+</body>
+</html>
