@@ -25,8 +25,12 @@ cargo audit                                                                     
 - Update SPEC.md when behaviour or endpoints change.
 
 ## Pull requests
+- Every change goes through a pull request; nothing is pushed straight to `main`.
 - One topic per PR, with a short description of what and why.
-- CI must pass.
+- CI must pass. It runs on pull requests only: first the checks (dependency audit, format, clippy, tests), then the
+  app builds, which are skipped when a check fails. Only the parts a pull request changes are checked and built (see
+  SPEC §10). Releases build from version tags on `main`, without running
+  the checks again.
 - Sign off your commits (`git commit -s`) to certify the
   [Developer Certificate of Origin](https://developercertificate.org/): you wrote the change or have the right to
   submit it under the project's license.
