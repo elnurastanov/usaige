@@ -3,16 +3,24 @@ name: Release
 # Push a tag like v0.1.0 to build the installers and publish a GitHub release.
 # macOS (.dmg); from v0.3.0 also Windows (.exe) and Linux (.deb, .rpm, .AppImage). Android (.apk) joins later.
 # File names are what install.sh / install.ps1 download; each file gets a .sha256 next to it.
+# Checks first (checks.yml: audit, lint, tests); the builds wait for them and don't start when one fails.
 on:
   push:
     tags: ["v*"]
 
+# Read-only by default; only the jobs that publish to the release may write.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
   macos:
     name: macOS .dmg
+    needs: checks
+    permissions:
+      contents: write
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,8 +45,10 @@ jobs:
   # Windows and Linux ship from 0.3 (M4); earlier tags are macOS-only releases.
   linux:
     name: Linux .deb, .rpm, .AppImage
-    needs: macos # it creates the release; this job adds its files
+    needs: macos # it creates the release (after the checks); this job adds its files
     if: ${{ !startsWith(github.ref_name, 'v0.1.') && !startsWith(github.ref_name, 'v0.2.') }}
+    permissions:
+      contents: write
     runs-on: ubuntu-22.04 # oldest supported glibc for the AppImage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -77,8 +87,10 @@ jobs:
 
   windows:
     name: Windows .exe
-    needs: macos # it creates the release; this job adds its files
+    needs: macos # it creates the release (after the checks); this job adds its files
     if: ${{ !startsWith(github.ref_name, 'v0.1.') && !startsWith(github.ref_name, 'v0.2.') }}
+    permissions:
+      contents: write
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1,44 +1,26 @@
 name: CI
 
+# Pull requests only (every change goes through one; nothing runs on pushes to main). Checks first (checks.yml:
+# audit, lint, tests); the app builds wait for them and are skipped when one fails. Installers are uploaded as
+# workflow artifacts for testing. Releases: release.yml, on tags.
 on:
-  push:
-    branches: [main]
   pull_request:
+
+# A newer push to the same pull request cancels the run still going for the older one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  core:
-    name: Core (Rust)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo fmt --all --check
-      - run: cargo clippy -p usaige-core --all-targets -- -D warnings
-      - run: cargo test -p usaige-core
-
-  # Known vulnerabilities (RustSec) in any dependency fail the build. "Unmaintained" notices are reported only.
-  audit:
-    name: Dependency audit
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo install cargo-audit --locked --version 0.23.0
-      - run: cargo audit
+  checks:
+    uses: ./.github/workflows/checks.yml
 
   macos:
     name: macOS app
+    needs: checks
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,17 +39,16 @@ jobs:
           xcodebuild -project Usaige.xcodeproj -scheme Usaige -configuration Debug \
             -derivedDataPath ../../target/xcode CODE_SIGN_IDENTITY=- build
 
-  # Windows/Linux tray app (Tauri). Installers are uploaded as workflow artifacts for testing.
+  # Windows/Linux tray app (Tauri).
   desktop-linux:
-    name: Windows/Linux app (Linux)
+    name: Windows/Linux app (Linux installers)
+    needs: checks
     runs-on: ubuntu-22.04 # oldest supported glibc for the AppImage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: System libraries
         run: |
@@ -75,8 +56,6 @@ jobs:
           # appindicator: unused on Linux (Usaige has its own tray item), but the bundler requires it because the
           # Windows-only tray-icon feature is in Cargo.toml.
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libgtk-layer-shell0 libayatana-appindicator3-dev
-      - run: cargo clippy -p usaige-desktop --all-targets -- -D warnings
-      - run: cargo test -p usaige-desktop
       - name: Build .deb, .rpm and .AppImage
         working-directory: apps/windows-linux
         # Stripped binary (~8 MB smaller). Not in Cargo.toml: macOS builds must not strip (SPEC §8).
@@ -106,18 +85,15 @@ jobs:
           archive: false # the file itself, not a zip; the artifact takes its name
 
   desktop-windows:
-    name: Windows/Linux app (Windows)
+    name: Windows/Linux app (Windows installer)
+    needs: checks
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-        with:
-          components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: cargo clippy -p usaige-desktop --all-targets -- -D warnings
-      - run: cargo test -p usaige-desktop
       - name: Build installer (.exe)
         working-directory: apps/windows-linux
         run: npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis

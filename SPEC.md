@@ -361,10 +361,15 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 
 ## 10. Testing
 - Core: unit tests with recorded response fixtures (`core/tests/fixtures/`), status mapping, plan labels.
-- CI (`.github/workflows/ci.yml`): `cargo fmt --check`, `clippy -D warnings`, `cargo test` on Linux; macOS app build
-  on `macos-26` (Xcode 26+ is needed for the `.icon` app icon); Windows/Linux app: clippy, tests and installers on
-  `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`), uploaded as workflow
-  artifacts named `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage` and `Usaige.exe` (single files, not zips).
+- CI runs only on **pull requests** (every change goes through one; nothing runs on pushes to `main`) and on
+  **version tags** (release). Both start with the same checks (`.github/workflows/checks.yml`): `cargo audit`,
+  `cargo fmt --check`, `clippy -D warnings` and `cargo test` for the core and for the Windows/Linux app on Linux
+  (`ubuntu-22.04`) and Windows. The app builds wait for every check and don't start when one fails.
+  - Pull requests (`ci.yml`): macOS app build on `macos-26` (Xcode 26+ is needed for the `.icon` app icon);
+    Windows/Linux installers on `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`),
+    uploaded as workflow artifacts named `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage` and `Usaige.exe` (single
+    files, not zips). A newer push to the same pull request cancels the older run.
+  - Tags (`release.yml`): the release files of §9; only the publishing jobs may write to the repository.
 - Dependencies: stable releases only (no alpha, beta or staging protocols); GitHub Actions pinned to release commit
   SHAs. CI runs `cargo audit` (RustSec): a known vulnerability fails the build; "unmaintained" notices are only
   reported (today all come from Tauri's GTK3 stack and zbus). Desktop crates follow Tauri's versions where Tauri
