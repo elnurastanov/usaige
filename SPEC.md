@@ -337,8 +337,8 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   - Linux (from 0.3): `Usaige-<version>-linux-amd64.deb`, `Usaige-<version>-linux-x86_64.rpm`,
     `Usaige-<version>-linux-x86_64.AppImage`
   - Android (M6): `.apk`
-  The Windows and Linux jobs run only for tags from `v0.3.0` (earlier tags are macOS-only) and after the macOS job,
-  which creates the release.
+  Every release from 0.3.0 has all of them (0.1.0 was macOS only). The three builds run in parallel and the release
+  is published only when all of them succeed, so the install scripts never find a latest release without their file.
 - Google Play: Android only (M6).
 - macOS signing: **ad-hoc, not notarized — by decision, no paid Apple Developer Program.** macOS therefore blocks
   the first launch ("Apple could not verify…"): **Done**, then System Settings → Privacy & Security → **Open
@@ -390,8 +390,9 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
     uploaded as workflow artifacts named `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage` and `Usaige.exe` (single
     files, not zips). A newer push to the same pull request cancels the older run.
   - Tags (`release.yml`): the release files of §9, without running the checks again (`main` only gets changes
-    through pull requests); first a check that the tagged commit is on `main`. Only the publishing jobs may write
-    to the repository.
+    through pull requests); first a check that the tagged commit is on `main` and every app is at the tag's version.
+    The builds upload their files as artifacts; one publishing job, the only one that may write to the repository,
+    checks the checksums and creates the release with all of them.
 - Dependencies: stable releases only (no alpha, beta or staging protocols); GitHub Actions pinned to release commit
   SHAs. CI runs `cargo audit` (RustSec): a known vulnerability fails the build; "unmaintained" notices are only
   reported (today all come from Tauri's GTK3 stack and zbus). Desktop crates follow Tauri's versions where Tauri
