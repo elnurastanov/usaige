@@ -1,7 +1,8 @@
 name: Checks
 
-# Dependency audit, lint and tests. Called by ci.yml (pull requests) and release.yml (tags) before any app build:
-# the builds wait for every job here and don't start when one fails.
+# Dependency audit, lint and tests. Called by ci.yml on pull requests before any app build: the builds wait for every
+# job here and don't start when one fails. Releases (tags) don't run them again: main only gets changes through
+# pull requests.
 on:
   workflow_call:
 
