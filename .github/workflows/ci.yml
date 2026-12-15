@@ -3,6 +3,11 @@ name: CI
 # Pull requests only (every change goes through one; nothing runs on pushes to main). Checks first (checks.yml:
 # audit, lint, tests); the app builds wait for them and are skipped when one fails. Installers are uploaded as
 # workflow artifacts for testing. Releases: release.yml, on tags.
+#
+# Only the parts a pull request changes are checked and built (see the changes job): the core, the Cargo workspace
+# or CI → everything; apps/macos → macOS; apps/windows-linux → Windows/Linux; the site, docs and install scripts →
+# nothing here (Cloudflare builds the site). Skipped jobs count as passed for required checks, so every job always
+# exists and is skipped by its condition rather than left out.
 on:
   pull_request:
 
@@ -15,12 +20,45 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    outputs:
+      core: ${{ steps.areas.outputs.core }}
+      macos: ${{ steps.areas.outputs.macos }}
+      desktop: ${{ steps.areas.outputs.desktop }}
+      apps: ${{ steps.areas.outputs.apps }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the pull request's merge commit and its first parent (main)
+      - id: areas
+        run: |
+          git diff --name-only HEAD^1 HEAD > changed.txt
+          echo "Changed files:"; cat changed.txt
+          changed() { if grep -qE "$1" changed.txt; then echo true; else echo false; fi; }
+          either() { if [ "$1" = true ] || [ "$2" = true ]; then echo true; else echo false; fi; }
+          # Both apps are built from the core and the shared Cargo workspace; CI changes are tried on everything.
+          core=$(changed '^(core/|Cargo\.(toml|lock)$|\.github/)')
+          macos=$(either "$core" "$(changed '^apps/macos/')")
+          desktop=$(either "$core" "$(changed '^apps/windows-linux/')")
+          apps=$(either "$macos" "$desktop")
+          printf 'core=%s\nmacos=%s\ndesktop=%s\napps=%s\n' "$core" "$macos" "$desktop" "$apps" | tee -a "$GITHUB_OUTPUT"
+
   checks:
+    needs: changes
     uses: ./.github/workflows/checks.yml
+    with:
+      audit: ${{ needs.changes.outputs.apps == 'true' }}
+      core: ${{ needs.changes.outputs.core == 'true' }}
+      desktop: ${{ needs.changes.outputs.desktop == 'true' }}
 
   macos:
     name: macOS app
-    needs: checks
+    needs: [changes, checks]
+    # Runs after the checks pass (or are skipped); never after one failed.
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.macos == 'true' }}
     runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -42,7 +80,8 @@ jobs:
   # Windows/Linux tray app (Tauri).
   desktop-linux:
     name: Windows/Linux app (Linux installers)
-    needs: checks
+    needs: [changes, checks]
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.desktop == 'true' }}
     runs-on: ubuntu-22.04 # oldest supported glibc for the AppImage
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,7 +125,8 @@ jobs:
 
   desktop-windows:
     name: Windows/Linux app (Windows installer)
-    needs: checks
+    needs: [changes, checks]
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.desktop == 'true' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

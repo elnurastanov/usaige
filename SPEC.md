@@ -365,6 +365,11 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   **version tags** (release). Pull requests start with the checks (`.github/workflows/checks.yml`): `cargo audit`,
   `cargo fmt --check`, `clippy -D warnings` and `cargo test` for the core and for the Windows/Linux app on Linux
   (`ubuntu-22.04`) and Windows. The app builds wait for every check and don't start when one fails.
+  - Only what a pull request changes is checked and built (job "Detect changes"): `core/`, `Cargo.toml`,
+    `Cargo.lock` or `.github/` → everything; `apps/macos/` → audit and macOS build; `apps/windows-linux/` → audit,
+    Windows/Linux tests and installers; the site, docs and install scripts → nothing on GitHub. The other jobs are
+    skipped, which counts as passed for required checks. The website builds on Cloudflare (Workers Builds), whose
+    build watch paths are `site/*` and `wrangler.jsonc`.
   - Pull requests (`ci.yml`): macOS app build on `macos-26` (Xcode 26+ is needed for the `.icon` app icon);
     Windows/Linux installers on `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`),
     uploaded as workflow artifacts named `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage` and `Usaige.exe` (single
