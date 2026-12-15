@@ -48,7 +48,9 @@ jobs:
       - name: System libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libgtk-layer-shell0
+          # appindicator: unused on Linux (Usaige has its own tray item), but the bundler requires it because the
+          # Windows-only tray-icon feature is in Cargo.toml.
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libgtk-layer-shell0 libayatana-appindicator3-dev
       - name: Check tag matches app version
         run: |
           app=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)

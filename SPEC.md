@@ -291,7 +291,8 @@ open Usaige.xcodeproj                     # or: xcodebuild -scheme Usaige build
 
 Windows / Linux app (§4.4). Linux needs WebKitGTK 4.1 and librsvg to build, and gtk-layer-shell at runtime for
 the popover's placement on Wayland (Arch: `webkit2gtk-4.1 librsvg gtk-layer-shell`; Debian/Ubuntu:
-`libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libgtk-layer-shell0`); Windows needs the MSVC Build Tools and WebView2 (built into
+`libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libgtk-layer-shell0`, plus `libayatana-appindicator3-dev` for
+bundling only: the bundler wants it because of the Windows-only tray feature); Windows needs the MSVC Build Tools and WebView2 (built into
 Windows 10/11).
 
 ```sh
@@ -361,7 +362,8 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 - Core: unit tests with recorded response fixtures (`core/tests/fixtures/`), status mapping, plan labels.
 - CI (`.github/workflows/ci.yml`): `cargo fmt --check`, `clippy -D warnings`, `cargo test` on Linux; macOS app build
   on `macos-26` (Xcode 26+ is needed for the `.icon` app icon); Windows/Linux app: clippy, tests and installers on
-  `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`), uploaded as workflow artifacts.
+  `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`), uploaded as workflow
+  artifacts named `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage` and `Usaige.exe`.
 - Windows/Linux app: unit tests for the process runner, formatting, settings files, PKCE and the tray ring; an
   ignored live test reads usage from the computer's Claude Code.
 - Manual check per release: connect each provider, see meters in the window, menu bar ring and all widget sizes;
