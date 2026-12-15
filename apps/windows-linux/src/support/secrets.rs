@@ -5,6 +5,9 @@
 //! Linux without a Secret Service (many tiling window manager setups): the key goes to an owner-only file
 //! (`0600` in a `0700` folder) instead, like an SSH key.
 
+use std::sync::{Arc, Mutex};
+
+use keyring_core::{CredentialStore, Entry};
 use serde::{de::DeserializeOwned, Serialize};
 
 const SERVICE: &str = "app.usaige";
@@ -40,13 +43,25 @@ async fn blocking<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(f).await
 }
 
-fn entry(account: &str) -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(SERVICE, account)
+fn entry(account: &str) -> keyring_core::Result<Entry> {
+    // Connect to the platform store once; after a failure (no Secret Service yet) try again next time.
+    static READY: Mutex<bool> = Mutex::new(false);
+    let mut ready = READY.lock().unwrap_or_else(|e| e.into_inner());
+    if !*ready {
+        keyring_core::set_default_store(platform::store()?);
+        *ready = true;
+    }
+    drop(ready);
+    Entry::new(SERVICE, account)
 }
 
 #[cfg(windows)]
 mod platform {
-    use super::entry;
+    use super::{entry, Arc, CredentialStore};
+
+    pub fn store() -> keyring_core::Result<Arc<CredentialStore>> {
+        Ok(windows_native_keyring_store::Store::new()?)
+    }
 
     pub fn load(account: &str) -> Option<String> {
         entry(account).ok()?.get_password().ok()
@@ -67,14 +82,19 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
-    use super::entry;
+    use super::{entry, Arc, CredentialStore};
     use crate::support::store;
+    use keyring_core::Error;
+
+    pub fn store() -> keyring_core::Result<Arc<CredentialStore>> {
+        Ok(zbus_secret_service_keyring_store::Store::new()?)
+    }
 
     /// No Secret Service on this desktop (or it refused): use the owner-only file.
-    fn unavailable(e: &keyring::Error) -> bool {
+    fn unavailable(e: &Error) -> bool {
         matches!(
             e,
-            keyring::Error::PlatformFailure(_) | keyring::Error::NoStorageAccess(_)
+            Error::PlatformFailure(_) | Error::NoStorageAccess(_) | Error::NoDefaultStore
         )
     }
 

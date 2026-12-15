@@ -163,11 +163,12 @@ Data model:
   - Popover look: a rounded panel (12 px) with a thin border and a soft shadow. Its **background, text and font
     follow the desktop**; Usaige's own colours (accent, provider and meter colours) never change. Linux: the GTK
     theme's popover (or window) colours and interface font, read each time the popover gains focus; the window is
-    transparent with 16 px of room for the shadow (clicks there pass through). Where the compositor offers a blur
-    protocol (`ext-background-effect-v1`, else KDE's `org_kde_kwin_blur`; e.g. niri, KWin) the panel is 80 %
+    transparent with 16 px of room for the shadow (clicks there pass through). Where the compositor offers KDE's
+    stable blur protocol (`org_kde_kwin_blur`; e.g. KWin, niri) the panel is 80 %
     opaque over a blur of what is behind it, requested over GTK's own Wayland connection each time the window
     maps; elsewhere (GNOME, X11) it is opaque. Windows: light/dark from the system and the Acrylic material Windows
-    uses for its own tray flyouts, with the system's frame, corners and shadow.
+    uses for its own tray flyouts, with the system's frame, corners and shadow. (`ext-background-effect-v1` is
+    still a staging protocol, so it isn't used yet.)
   - Right click: menu with every connected provider — "Claude · Pro", one line per meter ("Session (5h): 54% ·
     resets in 2h 10m") and its error — then **Refresh now**, **Open Usaige**, **Quit Usaige**.
   - Windows: Tauri's tray icon; the popover sits centred on the icon, above the taskbar (below it when the taskbar
@@ -197,7 +198,7 @@ Data model:
   similar setups). PATH for the child adds `claude`'s own folder (npm and nvm keep `node` next to it). Windows: no
   console window (`CREATE_NO_WINDOW`). Runs in an empty temp folder (`usaige-claude`, `0700` on Linux).
 - HTTP (Cursor): no redirects, no cookies, no cache, https only, 20 s connect / 40 s total; TLS from the system on
-  Windows (SChannel), rustls on Linux. User agent `Usaige/<version> (Windows|Linux)`. The Cursor login opens in the
+  Windows (SChannel), rustls on Linux, both checking certificates against the system's trust store. User agent `Usaige/<version> (Windows|Linux)`. The Cursor login opens in the
   default browser; the key is named "Usaige (<computer name>)".
 
 ## 5. Sign-in and security
@@ -278,7 +279,7 @@ Prefer official APIs (e.g. OpenAI / Anthropic Admin API usage endpoints for pay-
 
 ## 8. Build
 
-Requirements: Xcode 26+ (for the Icon Composer app icon; the app itself runs on macOS 14+), Rust stable (≥ 1.85)
+Requirements: Xcode 26+ (for the Icon Composer app icon; the app itself runs on macOS 14+), Rust stable (≥ 1.88)
 with `aarch64-apple-darwin` and `x86_64-apple-darwin` targets, XcodeGen (`brew install xcodegen`).
 
 ```sh
@@ -363,7 +364,12 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 - CI (`.github/workflows/ci.yml`): `cargo fmt --check`, `clippy -D warnings`, `cargo test` on Linux; macOS app build
   on `macos-26` (Xcode 26+ is needed for the `.icon` app icon); Windows/Linux app: clippy, tests and installers on
   `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`), uploaded as workflow
-  artifacts named `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage` and `Usaige.exe`.
+  artifacts named `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage` and `Usaige.exe` (single files, not zips).
+- Dependencies: stable releases only (no alpha, beta or staging protocols); GitHub Actions pinned to release commit
+  SHAs. CI runs `cargo audit` (RustSec): a known vulnerability fails the build; "unmaintained" notices are only
+  reported (today all come from Tauri's GTK3 stack and zbus). Desktop crates follow Tauri's versions where Tauri
+  uses the same crate, so there is one copy of each. Secrets through `keyring-core` with only the platform's store
+  (Windows Credential Manager; Secret Service over zbus, shared with the tray).
 - Windows/Linux app: unit tests for the process runner, formatting, settings files, PKCE and the tray ring; an
   ignored live test reads usage from the computer's Claude Code.
 - Manual check per release: connect each provider, see meters in the window, menu bar ring and all widget sizes;

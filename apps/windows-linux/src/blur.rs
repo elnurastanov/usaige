@@ -1,6 +1,6 @@
-//! Background blur behind the popover on Wayland, asked of the compositor through its blur protocol:
-//! `ext-background-effect-v1` (niri, newer KWin) or else KDE's `org_kde_kwin_blur` (KWin, niri). Other compositors
-//! (GNOME, X11) have neither; the popover then uses a nearly opaque background instead.
+//! Background blur behind the popover on Wayland, asked of the compositor through KDE's stable blur protocol
+//! (`org_kde_kwin_blur`; KWin, niri and others). Compositors without it (GNOME, X11) get an opaque popover.
+//! (The newer `ext-background-effect-v1` is still a staging protocol, so it isn't used yet.)
 //!
 //! The requests go over GTK's own Wayland connection, on a separate event queue. GTK destroys a window's surface when
 //! it hides, so the blur is set again after every show and dropped before every hide. Main thread only.
@@ -16,10 +16,6 @@ use wayland_client::protocol::{
     wl_compositor::WlCompositor, wl_region::WlRegion, wl_registry, wl_surface::WlSurface,
 };
 use wayland_client::{delegate_noop, Connection, Dispatch, EventQueue, Proxy, QueueHandle};
-use wayland_protocols::ext::background_effect::v1::client::{
-    ext_background_effect_manager_v1::{self, ExtBackgroundEffectManagerV1},
-    ext_background_effect_surface_v1::ExtBackgroundEffectSurfaceV1,
-};
 use wayland_protocols_plasma::blur::client::{
     org_kde_kwin_blur::OrgKdeKwinBlur, org_kde_kwin_blur_manager::OrgKdeKwinBlurManager,
 };
@@ -27,30 +23,16 @@ use wayland_protocols_plasma::blur::client::{
 /// A rectangle in surface coordinates (logical pixels): x, y, width, height.
 pub type Rect = (i32, i32, i32, i32);
 
-#[derive(Default)]
-struct State {
-    /// `ext_background_effect_manager_v1` capability bits (1 = blur).
-    capabilities: u32,
-}
-
-enum Manager {
-    Ext(ExtBackgroundEffectManagerV1),
-    Kde(OrgKdeKwinBlurManager),
-}
-
-enum Effect {
-    Ext(ExtBackgroundEffectSurfaceV1),
-    Kde(OrgKdeKwinBlur),
-}
+/// No events to keep: the event queue only needs a type to dispatch to.
+struct State;
 
 struct Blur {
     conn: Connection,
     queue: EventQueue<State>,
-    state: State,
     compositor: WlCompositor,
-    manager: Manager,
+    manager: OrgKdeKwinBlurManager,
     /// The blur and the surface it is for.
-    effect: Option<(Effect, usize)>,
+    effect: Option<(OrgKdeKwinBlur, usize)>,
 }
 
 thread_local! {
@@ -89,24 +71,15 @@ pub fn apply(window: &gtk::Window, rects: &[Rect]) {
             // A new surface (the window was hidden and shown again without `clear`).
             drop_effect(blur);
         }
-        let (effect, _) = blur.effect.get_or_insert_with(|| {
-            let effect = match &blur.manager {
-                Manager::Ext(m) => Effect::Ext(m.get_background_effect(&surface, &qh, ())),
-                Manager::Kde(m) => Effect::Kde(m.create(&surface, &qh, ())),
-            };
-            (effect, key)
-        });
-        match effect {
-            Effect::Ext(e) => e.set_blur_region(Some(&region)),
-            Effect::Kde(e) => {
-                e.set_region(Some(&region));
-                e.commit();
-            }
-        }
+        let (effect, _) = blur
+            .effect
+            .get_or_insert_with(|| (blur.manager.create(&surface, &qh, ()), key));
+        effect.set_region(Some(&region));
+        effect.commit();
         region.destroy();
         let _ = blur.conn.flush();
         // Drain anything the compositor sent on this queue (registry changes), so it doesn't pile up.
-        let _ = blur.queue.dispatch_pending(&mut blur.state);
+        let _ = blur.queue.dispatch_pending(&mut State);
     });
     // The region applies with the surface's next commit: make GTK draw a frame.
     window.queue_draw();
@@ -123,10 +96,8 @@ pub fn clear() {
 }
 
 fn drop_effect(blur: &mut Blur) {
-    match blur.effect.take() {
-        Some((Effect::Ext(e), _)) => e.destroy(),
-        Some((Effect::Kde(e), _)) => e.release(),
-        None => {}
+    if let Some((effect, _)) = blur.effect.take() {
+        effect.release();
     }
 }
 
@@ -139,35 +110,15 @@ fn connect() -> Option<Blur> {
     // Safety: the pointer is GTK's live wl_display, which outlives the app's windows.
     let backend = unsafe { Backend::from_foreign_display(display.cast()) };
     let conn = Connection::from_backend(backend);
-    let (globals, mut queue) = registry_queue_init::<State>(&conn).ok()?;
+    let (globals, queue) = registry_queue_init::<State>(&conn).ok()?;
     let qh = queue.handle();
     let compositor: WlCompositor = globals.bind(&qh, 1..=4, ()).ok()?;
-    let mut state = State::default();
-
-    if let Ok(manager) = globals.bind::<ExtBackgroundEffectManagerV1, _, _>(&qh, 1..=1, ()) {
-        // The manager announces what it can do right after binding.
-        queue.roundtrip(&mut state).ok()?;
-        if state.capabilities & 1 != 0 {
-            return Some(Blur {
-                conn,
-                queue,
-                state,
-                compositor,
-                manager: Manager::Ext(manager),
-                effect: None,
-            });
-        }
-        manager.destroy();
-    }
-    let manager = globals
-        .bind::<OrgKdeKwinBlurManager, _, _>(&qh, 1..=1, ())
-        .ok()?;
+    let manager: OrgKdeKwinBlurManager = globals.bind(&qh, 1..=1, ()).ok()?;
     Some(Blur {
         conn,
         queue,
-        state,
         compositor,
-        manager: Manager::Kde(manager),
+        manager,
         effect: None,
     })
 }
@@ -231,23 +182,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
     }
 }
 
-impl Dispatch<ExtBackgroundEffectManagerV1, ()> for State {
-    fn event(
-        state: &mut Self,
-        _: &ExtBackgroundEffectManagerV1,
-        event: ext_background_effect_manager_v1::Event,
-        _: &(),
-        _: &Connection,
-        _: &QueueHandle<Self>,
-    ) {
-        if let ext_background_effect_manager_v1::Event::Capabilities { flags } = event {
-            state.capabilities = flags.into();
-        }
-    }
-}
-
 delegate_noop!(State: WlCompositor);
 delegate_noop!(State: WlRegion);
-delegate_noop!(State: ExtBackgroundEffectSurfaceV1);
 delegate_noop!(State: OrgKdeKwinBlurManager);
 delegate_noop!(State: OrgKdeKwinBlur);
