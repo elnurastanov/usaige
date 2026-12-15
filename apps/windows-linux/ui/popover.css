@@ -2,10 +2,10 @@
 
 /* The window is transparent: the page draws a rounded panel with a border and a soft shadow, `--inset` pixels in
    from the window edge (room for the shadow). popover.js sets the classes and variables from `popover_style`:
+   - --panel-radius: 8px on Windows (like its flyouts), 12px on Linux.
    - .themed: background, text and font from the desktop theme (Linux GTK theme). Usaige's own colours (accent,
      provider and meter colours) stay.
-   - .blur: the compositor blurs what is behind the panel, so the background may let it show.
-   - .native-frame: the system draws frame, corners and shadow (Windows). */
+   - .blur: the compositor blurs what is behind the panel, so the background may let it show. */
 
 html, body { height: auto; background: transparent; }
 
@@ -32,8 +32,6 @@ body.popover {
 }
 html.blur .panel { background: color-mix(in srgb, var(--panel-bg) 80%, transparent); }
 
-html.native-frame .panel { border: none; border-radius: 0; box-shadow: none; }
-html.native-frame.blur .panel { background: color-mix(in srgb, var(--panel-bg) 62%, transparent); }
 
 /* Desktop theme: derive the neutral tokens from its background and text; keep Usaige's colours for the scheme. */
 html.themed {

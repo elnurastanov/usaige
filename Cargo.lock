@@ -5324,6 +5324,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols-plasma",
  "windows-native-keyring-store",
+ "windows-sys 0.61.2",
  "zbus-secret-service-keyring-store",
 ]
 

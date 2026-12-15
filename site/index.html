@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Usaige — Claude and Cursor usage limits in your Mac menu bar</title>
-<meta name="description" content="Free, open-source macOS app that shows your Claude and Cursor usage limits (session, weekly and monthly) in the menu bar and in desktop widgets. No server, no tracking.">
+<title>Usaige — Claude and Cursor usage limits in your menu bar or tray</title>
+<meta name="description" content="Free, open-source app for macOS, Windows and Linux that shows your Claude and Cursor usage limits (session, weekly and monthly) in the menu bar or system tray, and in macOS desktop widgets. No server, no tracking.">
 <meta name="google-site-verification" content="WrUq43gu4L0EU5_2Ulr0zn-mJWwxU5kfW9NBMUwcA_E">
 <meta name="msvalidate.01" content="517F865BF2CD0EA858594628CACDB3DB">
 <meta name="color-scheme" content="light dark">
@@ -18,11 +18,11 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Usaige">
 <meta property="og:title" content="Usaige — your AI limits, at a glance">
-<meta property="og:description" content="Claude and Cursor usage in your Mac menu bar and widgets. Free and open source.">
+<meta property="og:description" content="Claude and Cursor usage in your menu bar or tray, on macOS, Windows and Linux. Free and open source.">
 <meta property="og:image" content="__SITE_URL__/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Usaige: your AI limits, at a glance. Claude and Cursor usage in your Mac menu bar and widgets.">
+<meta property="og:image:alt" content="Usaige: your AI limits, at a glance. Claude and Cursor usage in your menu bar or system tray, on macOS, Windows and Linux.">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
@@ -31,10 +31,10 @@
   "name": "Usaige",
   "url": "__SITE_URL__/",
   "image": "__SITE_URL__/og.png",
-  "description": "Shows your Claude and Cursor usage limits in the macOS menu bar and in desktop widgets.",
+  "description": "Shows your Claude and Cursor usage limits in the menu bar or system tray (macOS, Windows, Linux) and in macOS desktop widgets.",
   "applicationCategory": "DeveloperApplication",
-  "operatingSystem": "macOS 14 or later",
-  "softwareVersion": "0.1.0",
+  "operatingSystem": "macOS 14 or later, Windows 10 or later, Linux",
+  "softwareVersion": "0.3.0",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
   "isAccessibleForFree": true,
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
@@ -143,6 +143,21 @@ h1 span { color: var(--accent); }
 .copy:hover { background: var(--card); color: var(--fg); }
 .copy svg { width: 15px; height: 15px; }
 .copy.done { color: var(--accent); }
+/* Segmented control (macOS / Windows / Linux): the install command's system and the first feature's slides. Shown
+   with JavaScript only; the visitor's system is picked first. */
+.seg { display: none; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 10px;
+       background: color-mix(in srgb, var(--bg) 94%, transparent); }
+.js .seg { display: inline-flex; }
+.seg button { height: 28px; padding: 0 14px; border: 0; border-radius: 7px; background: none; color: var(--muted);
+              font: 500 13px var(--font); cursor: pointer; transition: background .15s, color .15s; }
+.seg button:hover { color: var(--fg); }
+.seg button[aria-selected="true"] { background: var(--card); color: var(--fg); font-weight: 600;
+                                    box-shadow: 0 0 0 1px var(--border); }
+.os-tabs { margin-top: 36px; }
+.js .os-tabs + .install .cmd { margin-top: 12px; }
+.install[hidden] { display: none; }
+.hero noscript p { margin-top: 8px; font-size: 13px; color: var(--muted); }
+.hero noscript code { font: 12px var(--mono); }
 .hero .links { margin-top: 14px; color: color-mix(in srgb, var(--fg) 68%, var(--bg)); }
 .hero > .wrap { width: 100%; }
 
@@ -160,15 +175,15 @@ h1 span { color: var(--accent); }
 
 /* Scroll-linked fade: sections fade in as they scroll into view and fade out as they leave at the top. */
 @supports (animation-timeline: view()) {
-  .feature .visual { animation: through linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
+  .feature .visual, .slide-nav { animation: through linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
   .feature .text, section.block > .wrap { animation: through-text linear both; animation-timeline: view();
                                           animation-range: cover 0% cover 100%; }
   .hero > .wrap { animation: leave linear both; animation-timeline: view(); animation-range: exit 0% exit 70%; }
 }
 @supports not (animation-timeline: view()) {
-  .js .feature .visual, .js .feature .text { opacity: 0; transform: translateY(48px) scale(.96);
+  .js .feature .visual, .js .feature .text, .js .slide-nav { opacity: 0; transform: translateY(48px) scale(.96);
                                             transition: opacity .8s ease, transform .9s cubic-bezier(.2, .8, .2, 1); }
-  .js .feature.in .visual, .js .feature.in .text { opacity: 1; transform: none; }
+  .js .feature.in .visual, .js .feature.in .text, .js .feature.in .slide-nav { opacity: 1; transform: none; }
 }
 @keyframes through {
   0%       { opacity: 0; transform: translateY(80px) scale(.92); }
@@ -227,6 +242,110 @@ h1 span { color: var(--accent); }
 .mdet { font-size: 10px; color: var(--m-2); }
 .pop-foot { padding: 10px 14px; font-size: 10px; color: var(--m-2); }
 .cursor-tint { --tint: var(--m-fg); }
+
+/* Slider: the menu bar / tray feature, one slide per system, sliding sideways. */
+.slider { display: grid; gap: 14px; justify-items: center; }
+.slider .visual { width: 100%; }
+.slides { position: absolute; left: 0; top: 0; bottom: 0; width: 300%; display: flex;
+          transition: transform .8s cubic-bezier(.65, 0, .35, 1); }
+.slide { position: relative; flex: 0 0 calc(100% / 3); height: 100%; overflow: hidden; }
+
+/* Windows desktop */
+.wall-win { background:
+    radial-gradient(70% 90% at 70% 110%, #2f7fe0 0%, transparent 62%),
+    radial-gradient(60% 70% at 15% 0%, #8fc3ff 0%, transparent 60%),
+    radial-gradient(50% 60% at 95% 10%, #4aa0f0 0%, transparent 65%),
+    #cfe3fb; }
+.win-ui { --w-bar: rgba(238, 240, 244, .86); --w-fg: #1b1b1b; --w-hi: rgba(0, 0, 0, .06);
+          color: var(--m-fg); font: 13px/1.3 "Segoe UI Variable Text", "Segoe UI", var(--font); text-align: left; }
+@media (prefers-color-scheme: dark) {
+  .wall-win { background:
+      radial-gradient(70% 90% at 70% 110%, #1f5fb8 0%, transparent 62%),
+      radial-gradient(60% 70% at 15% 0%, #1c3d73 0%, transparent 60%),
+      radial-gradient(50% 60% at 95% 10%, #2a63b5 0%, transparent 65%),
+      #0b1830; }
+  .win-ui { --w-bar: rgba(30, 30, 32, .86); --w-fg: #ffffff; --w-hi: rgba(255, 255, 255, .08); }
+}
+.taskbar { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; display: flex; align-items: center;
+           justify-content: flex-end; padding: 0 8px; color: var(--w-fg); background: var(--w-bar);
+           border-top: 1px solid var(--m-edge); backdrop-filter: blur(20px) saturate(1.6); -webkit-backdrop-filter: blur(20px) saturate(1.6); }
+.tb-apps { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: flex; align-items: center; gap: 8px; }
+.tb-apps .start { width: 20px; height: 20px; margin: 0 4px; color: #0078d4; }
+.app { width: 24px; height: 24px; border-radius: 6px; }
+.app.files { background: linear-gradient(#ffd66b, #f2b52e); border-radius: 4px 4px 6px 6px; }
+.app.web { border-radius: 50%; background: conic-gradient(from 200deg, #21a9b5, #2f7fe0, #6ad3a8, #21a9b5); }
+.app.term { background: #2b2b2e; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.tb-tray { display: flex; align-items: center; gap: 9px; }
+.tb-tray .glyph { width: 15px; height: 15px; }
+.tray-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 5px; }
+.tray-icon.open { background: var(--w-hi); }
+.tray-icon svg { width: 17px; height: 17px; }
+.win-ui .clock { display: grid; justify-items: end; font-size: 10.5px; line-height: 1.35; margin-left: 2px; }
+.tray-pop { position: absolute; right: 8px; }
+.tray-pop.win { bottom: 48px; }
+
+/* Linux desktop (a top panel, as on KDE, niri and most tiling setups) */
+.wall-lnx { background:
+    radial-gradient(70% 80% at 10% 100%, #7b5cd6 0%, transparent 60%),
+    radial-gradient(60% 70% at 90% 0%, #21a9b5 0%, transparent 60%),
+    radial-gradient(60% 60% at 60% 60%, #3c2f7a 0%, transparent 70%),
+    #1a1630; }
+.lnx-ui { --l-bar: rgba(250, 250, 252, .84); --l-fg: #222226; --l-hi: rgba(0, 0, 0, .07);
+          color: var(--m-fg); font: 13px/1.3 Cantarell, Inter, "Noto Sans", Ubuntu, var(--font); text-align: left; }
+@media (prefers-color-scheme: dark) {
+  .lnx-ui { --l-bar: rgba(22, 22, 26, .82); --l-fg: #f2f2f4; --l-hi: rgba(255, 255, 255, .1); }
+}
+.panel-top { position: absolute; left: 0; right: 0; top: 0; height: 30px; display: flex; align-items: center;
+             justify-content: space-between; padding: 0 8px 0 12px; color: var(--l-fg); background: var(--l-bar);
+             backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+.panel-top .tray-icon.open { background: var(--l-hi); }
+.panel-top .tray-icon { width: 24px; height: 24px; }
+.workspaces { display: flex; gap: 5px; }
+.workspaces i { width: 7px; height: 7px; border-radius: 99px; background: currentColor; opacity: .35; }
+.workspaces i.on { width: 18px; opacity: 1; background: #21a9b5; }
+.panel-top .clock { position: absolute; left: 50%; translate: -50% 0; font-size: 12px; font-weight: 600; }
+.tray-pop.lnx { top: 38px; }
+
+/* The Windows and Linux popover, as the app draws it: apps/windows-linux/ui/popover.html with app.css and
+   popover.css (same colours, sizes and spacing; 340 px wide). Windows: 8 px corners, opaque. Linux: 12 px corners,
+   80 % opaque over a blur where the compositor offers one (KDE, niri). */
+.rp { --bg: #f5f5f7; --text: #1d1d1f; --muted: #6e6e73; --line: rgba(0, 0, 0, .1); --track: rgba(0, 0, 0, .08);
+      --accent: #008994; --claude: #d97757;
+      width: 340px; overflow: hidden; color: var(--text); text-align: left;
+      font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Cantarell, Ubuntu, "Noto Sans", sans-serif;
+      background: var(--bg); border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+      box-shadow: 0 0 0 .5px rgba(0, 0, 0, .22), 0 4px 12px rgba(0, 0, 0, .22), 0 1px 3px rgba(0, 0, 0, .16); }
+@media (prefers-color-scheme: dark) {
+  .rp { --bg: #1c1c1e; --text: #f5f5f7; --muted: #a1a1a6; --line: rgba(255, 255, 255, .1);
+        --track: rgba(255, 255, 255, .1); --accent: #51ccd7; }
+}
+.rp.win { border-radius: 8px; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+.rp.lnx { border-radius: 12px; font-family: Cantarell, "Noto Sans", Ubuntu, system-ui, sans-serif;
+          background: color-mix(in srgb, var(--bg) 80%, transparent);
+          backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px); }
+.rp-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px 14px;
+           border-bottom: 1px solid var(--line); }
+.rp-brand { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.rp-brand span { color: var(--accent); }
+.rp-icon { display: grid; padding: 4px; color: var(--muted); }
+.rp-icon svg { width: 15px; height: 15px; }
+.rp-sections { display: flex; flex-direction: column; gap: 14px; padding: 14px; }
+.rp-sec { --brand: var(--text); display: flex; flex-direction: column; gap: 8px; }
+.rp-sec.claude { --brand: var(--claude); }
+.rp-sec-head { display: flex; align-items: center; gap: 6px; }
+.rp-sec-head svg { width: 14px; height: 14px; color: var(--brand); }
+.rp-plan { font-size: 11px; font-weight: 500; padding: 1px 6px; border-radius: 999px; background: var(--track); }
+.rp-meter { display: flex; flex-direction: column; gap: 4px; }
+.rp-top { display: flex; align-items: baseline; gap: 4px; }
+.rp-top span { flex: 1; }
+.rp-top b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--brand); }
+.rp-bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.rp-bar i { display: block; height: 100%; width: var(--w); min-width: 6px; border-radius: 3px; background: var(--brand); }
+.js .rp-bar i { width: 0; transition: width 1.4s cubic-bezier(.2, .8, .2, 1) .3s; }
+.js .in .rp-bar i { width: var(--w); }
+.rp-muted { font-size: 12px; color: var(--muted); }
+.rp-foot { padding: 9px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.narrow .panel-top .clock { display: none; }
 
 /* Widgets */
 .desk-widgets { position: absolute; left: 0; right: 0; top: 26px; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 16px; }
@@ -304,14 +423,14 @@ section.block h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -.035em; l
 .chip.soon { color: var(--muted); font-weight: 500; border-style: dashed; background: none; }
 .downloads { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 16px; max-width: 900px; margin: 0 auto; text-align: left; }
 .dl { border: 1px solid var(--border); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 4px; }
-.dl > svg { width: 30px; height: 30px; margin-bottom: 14px; }
+.dl > svg { width: 30px; height: 30px; margin-bottom: 14px; color: var(--fg); }
 .dl h3 { font-size: 20px; letter-spacing: -.02em; }
 .dl p { font-size: 14px; color: var(--muted); }
 .dl .btn { margin-top: 18px; align-self: flex-start; }
-.dl.main { background: var(--card); }
-.dl.main > svg { color: var(--accent); }
-.dl.soon { border-style: dashed; color: var(--muted); }
-.dl.soon h3 { color: var(--fg); opacity: .7; }
+.dl .more { margin-top: 10px; font-size: 13px; }
+.dl.main { background: var(--card); order: -1; }
+.dl:not(.main) .btn-primary { background: none; color: var(--fg); border-color: var(--border); }
+.dl:not(.main) .btn-primary:hover { background: var(--card); opacity: 1; }
 section.block .links { margin-top: 20px; }
 
 footer { border-top: 1px solid var(--border); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
@@ -338,7 +457,8 @@ footer a:hover { color: var(--fg); }
   @keyframes through { 0%, 100% { opacity: 0; } 32%, 68% { opacity: 1; } }
   @keyframes through-text { 0%, 8%, 100% { opacity: 0; } 34%, 70% { opacity: 1; } }
   @keyframes leave { to { opacity: 0; } }
-  .js .feature .visual, .js .feature .text { transform: none !important; }
+  .js .feature .visual, .js .feature .text, .js .slide-nav { transform: none !important; }
+  .slides { transition: none; }
 }
 </style>
 </head>
@@ -358,15 +478,19 @@ footer a:hover { color: var(--fg); }
     <symbol id="copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 8V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h2"/></g></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" d="m4 12.5 5 5L20 6.5"/></symbol>
     <symbol id="laptop" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="4" width="16" height="11" rx="2"/><path d="M2 19h20"/></g></symbol>
-    <symbol id="window" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M12 9v11"/></g></symbol>
-    <symbol id="terminal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7.5 9.5 3 2.5-3 2.5M13 15h4"/></g></symbol>
     <symbol id="folder" viewBox="0 0 24 24"><path fill="currentColor" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h3.6a2 2 0 0 1 1.4.6L12 6h6.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></symbol>
     <symbol id="file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 3h8l5 5v11.5A1.5 1.5 0 0 1 17.5 21h-11A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3z"/><path d="M14 3v5h5"/></g></symbol>
     <symbol id="star" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></symbol>
     <symbol id="fork" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7M12 12v5"/></g></symbol>
     <symbol id="scale" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></g></symbol>
     <symbol id="branch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9a6 6 0 0 1-6 6H6"/></g></symbol>
+    <!-- Platform logos (download cards). Apple and Linux (Tux): Simple Icons, CC0. Windows: its four squares. -->
+    <symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></symbol>
+    <symbol id="windows" viewBox="0 0 24 24"><path fill="currentColor" d="M0 0h11.4v11.4H0zM12.6 0H24v11.4H12.6zM0 12.6h11.4V24H0zM12.6 12.6H24V24H12.6z"/></symbol>
+    <symbol id="linux" viewBox="0 0 24 24"><path fill="currentColor" d="M12.504 0c-.155 0-.315.008-.48.021-4.226.333-3.105 4.807-3.17 6.298-.076 1.092-.3 1.953-1.05 3.02-.885 1.051-2.127 2.75-2.716 4.521-.278.832-.41 1.684-.287 2.489a.424.424 0 00-.11.135c-.26.268-.45.6-.663.839-.199.199-.485.267-.797.4-.313.136-.658.269-.864.68-.09.189-.136.394-.132.602 0 .199.027.4.055.536.058.399.116.728.04.97-.249.68-.28 1.145-.106 1.484.174.334.535.47.94.601.81.2 1.91.135 2.774.6.926.466 1.866.67 2.616.47.526-.116.97-.464 1.208-.946.587-.003 1.23-.269 2.26-.334.699-.058 1.574.267 2.577.2.025.134.063.198.114.333l.003.003c.391.778 1.113 1.132 1.884 1.071.771-.06 1.592-.536 2.257-1.306.631-.765 1.683-1.084 2.378-1.503.348-.199.629-.469.649-.853.023-.4-.2-.811-.714-1.376v-.097l-.003-.003c-.17-.2-.25-.535-.338-.926-.085-.401-.182-.786-.492-1.046h-.003c-.059-.054-.123-.067-.188-.135a.357.357 0 00-.19-.064c.431-1.278.264-2.55-.173-3.694-.533-1.41-1.465-2.638-2.175-3.483-.796-1.005-1.576-1.957-1.56-3.368.026-2.152.236-6.133-3.544-6.139zm.529 3.405h.013c.213 0 .396.062.584.198.19.135.33.332.438.533.105.259.158.459.166.724 0-.02.006-.04.006-.06v.105a.086.086 0 01-.004-.021l-.004-.024a1.807 1.807 0 01-.15.706.953.953 0 01-.213.335.71.71 0 00-.088-.042c-.104-.045-.198-.064-.284-.133a1.312 1.312 0 00-.22-.066c.05-.06.146-.133.183-.198.053-.128.082-.264.088-.402v-.02a1.21 1.21 0 00-.061-.4c-.045-.134-.101-.2-.183-.333-.084-.066-.167-.132-.267-.132h-.016c-.093 0-.176.03-.262.132a.8.8 0 00-.205.334 1.18 1.18 0 00-.09.4v.019c.002.089.008.179.02.267-.193-.067-.438-.135-.607-.202a1.635 1.635 0 01-.018-.2v-.02a1.772 1.772 0 01.15-.768c.082-.22.232-.406.43-.533a.985.985 0 01.594-.2zm-2.962.059h.036c.142 0 .27.048.399.135.146.129.264.288.344.465.09.199.14.4.153.667v.004c.007.134.006.2-.002.266v.08c-.03.007-.056.018-.083.024-.152.055-.274.135-.393.2.012-.09.013-.18.003-.267v-.015c-.012-.133-.04-.2-.082-.333a.613.613 0 00-.166-.267.248.248 0 00-.183-.064h-.021c-.071.006-.13.04-.186.132a.552.552 0 00-.12.27.944.944 0 00-.023.33v.015c.012.135.037.2.08.334.046.134.098.2.166.268.01.009.02.018.034.024-.07.057-.117.07-.176.136a.304.304 0 01-.131.068 2.62 2.62 0 01-.275-.402 1.772 1.772 0 01-.155-.667 1.759 1.759 0 01.08-.668 1.43 1.43 0 01.283-.535c.128-.133.26-.2.418-.2zm1.37 1.706c.332 0 .733.065 1.216.399.293.2.523.269 1.052.468h.003c.255.136.405.266.478.399v-.131a.571.571 0 01.016.47c-.123.31-.516.643-1.063.842v.002c-.268.135-.501.333-.775.465-.276.135-.588.292-1.012.267a1.139 1.139 0 01-.448-.067 3.566 3.566 0 01-.322-.198c-.195-.135-.363-.332-.612-.465v-.005h-.005c-.4-.246-.616-.512-.686-.71-.07-.268-.005-.47.193-.6.224-.135.38-.271.483-.336.104-.074.143-.102.176-.131h.002v-.003c.169-.202.436-.47.839-.601.139-.036.294-.065.466-.065zm2.8 2.142c.358 1.417 1.196 3.475 1.735 4.473.286.534.855 1.659 1.102 3.024.156-.005.33.018.513.064.646-1.671-.546-3.467-1.089-3.966-.22-.2-.232-.335-.123-.335.59.534 1.365 1.572 1.646 2.757.13.535.16 1.104.021 1.67.067.028.135.06.205.067 1.032.534 1.413.938 1.23 1.537v-.043c-.06-.003-.12 0-.18 0h-.016c.151-.467-.182-.825-1.065-1.224-.915-.4-1.646-.336-1.77.465-.008.043-.013.066-.018.135-.068.023-.139.053-.209.064-.43.268-.662.669-.793 1.187-.13.533-.17 1.156-.205 1.869v.003c-.02.334-.17.838-.319 1.35-1.5 1.072-3.58 1.538-5.348.334a2.645 2.645 0 00-.402-.533 1.45 1.45 0 00-.275-.333c.182 0 .338-.03.465-.067a.615.615 0 00.314-.334c.108-.267 0-.697-.345-1.163-.345-.467-.931-.995-1.788-1.521-.63-.4-.986-.87-1.15-1.396-.165-.534-.143-1.085-.015-1.645.245-1.07.873-2.11 1.274-2.763.107-.065.037.135-.408.974-.396.751-1.14 2.497-.122 3.854a8.123 8.123 0 01.647-2.876c.564-1.278 1.743-3.504 1.836-5.268.048.036.217.135.289.202.218.133.38.333.59.465.21.201.477.335.876.335.039.003.075.006.11.006.412 0 .73-.134.997-.268.29-.134.52-.334.74-.4h.005c.467-.135.835-.402 1.044-.7zm2.185 8.958c.037.6.343 1.245.882 1.377.588.134 1.434-.333 1.791-.765l.211-.01c.315-.007.577.01.847.268l.003.003c.208.199.305.53.391.876.085.4.154.78.409 1.066.486.527.645.906.636 1.14l.003-.007v.018l-.003-.012c-.015.262-.185.396-.498.595-.63.401-1.746.712-2.457 1.57-.618.737-1.37 1.14-2.036 1.191-.664.053-1.237-.2-1.574-.898l-.005-.003c-.21-.4-.12-1.025.056-1.69.176-.668.428-1.344.463-1.897.037-.714.076-1.335.195-1.814.12-.465.308-.797.641-.984l.045-.022zm-10.814.049h.01c.053 0 .105.005.157.014.376.055.706.333 1.023.752l.91 1.664.003.003c.243.533.754 1.064 1.189 1.637.434.598.77 1.131.729 1.57v.006c-.057.744-.48 1.148-1.125 1.294-.645.135-1.52.002-2.395-.464-.968-.536-2.118-.469-2.857-.602-.369-.066-.61-.2-.723-.4-.11-.2-.113-.602.123-1.23v-.004l.002-.003c.117-.334.03-.752-.027-1.118-.055-.401-.083-.71.043-.94.16-.334.396-.4.69-.533.294-.135.64-.202.915-.47h.002v-.002c.256-.268.445-.601.668-.838.19-.201.38-.336.663-.336zm7.159-9.074c-.435.201-.945.535-1.488.535-.542 0-.97-.267-1.28-.466-.154-.134-.28-.268-.373-.335-.164-.134-.144-.333-.074-.333.109.016.129.134.199.2.096.066.215.2.36.333.292.2.68.467 1.167.467.485 0 1.053-.267 1.398-.466.195-.135.445-.334.648-.467.156-.136.149-.267.279-.267.128.016.034.134-.147.332a8.097 8.097 0 01-.69.468zm-1.082-1.583V5.64c-.006-.02.013-.042.029-.05.074-.043.18-.027.26.004.063 0 .16.067.15.135-.006.049-.085.066-.135.066-.055 0-.092-.043-.141-.068-.052-.018-.146-.008-.163-.065zm-.551 0c-.02.058-.113.049-.166.066-.047.025-.086.068-.14.068-.05 0-.13-.02-.136-.068-.01-.066.088-.133.15-.133.08-.031.184-.047.259-.005.019.009.036.03.03.05v.02h.003z"/></symbol>
     <!-- macOS menu bar glyphs -->
+    <symbol id="volume" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></g></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m6 15 6-6 6 6"/></symbol>
     <symbol id="wifi" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2.5 9a14 14 0 0 1 19 0M6 12.5a9 9 0 0 1 12 0M9.3 16a4.4 4.4 0 0 1 5.4 0"/></g><circle cx="12" cy="19.3" r="1.5" fill="currentColor"/></symbol>
     <symbol id="battery" viewBox="0 0 28 16"><rect x="1" y="2" width="22" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.4"/><rect x="3" y="4" width="15" height="8" rx="2" fill="currentColor"/><path d="M24.5 6v4" stroke="currentColor" stroke-opacity=".55" stroke-width="1.6" stroke-linecap="round"/></symbol>
     <symbol id="cc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="6" rx="3"/><rect x="3" y="13" width="18" height="6" rx="3"/></g><circle cx="7" cy="8" r="1.8" fill="currentColor"/><circle cx="17" cy="16" r="1.8" fill="currentColor"/></symbol>
@@ -395,56 +519,158 @@ footer a:hover { color: var(--fg); }
       </svg>
     </div>
     <div class="wrap">
-      <span class="pill"><i>v0.1</i> Now on macOS</span>
+      <span class="pill"><i>v0.3</i> Now on Windows and Linux</span>
       <h1>Your AI limits,<br><span>at a glance.</span></h1>
-      <p class="lead">Claude and Cursor usage in your menu bar.</p>
-      <div class="cmd" id="install">
-        <b aria-hidden="true">$</b>
-        <code id="cmd">curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash</code>
-        <button class="copy" type="button" data-copy="cmd" aria-label="Copy install command" title="Copy"><svg><use href="#copy"/></svg></button>
+      <p class="lead">Claude and Cursor usage in your menu bar or tray.</p>
+      <!-- One install command per system; the script picks the right download. Without JavaScript only macOS shows. -->
+      <div class="seg os-tabs" role="tablist" aria-label="Your system">
+        <button type="button" role="tab" data-os="macos" aria-selected="true" aria-controls="install-macos">macOS</button>
+        <button type="button" role="tab" data-os="windows" aria-selected="false" aria-controls="install-windows">Windows</button>
+        <button type="button" role="tab" data-os="linux" aria-selected="false" aria-controls="install-linux">Linux</button>
       </div>
-      <p class="links">Paste in Terminal · <a href="#download">Download .dmg</a> · <a href="https://github.com/elnurastanov/usaige/blob/main/install.sh">Read the script</a></p>
+      <div class="install" id="install-macos" data-os="macos" role="tabpanel">
+        <div class="cmd" id="install">
+          <b aria-hidden="true">$</b>
+          <code id="cmd-macos">curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash</code>
+          <button class="copy" type="button" data-copy="cmd-macos" aria-label="Copy install command" title="Copy"><svg><use href="#copy"/></svg></button>
+        </div>
+        <p class="links">Paste in Terminal · <a href="#download">Download .dmg</a> · <a href="https://github.com/elnurastanov/usaige/blob/main/install.sh">Read the script</a></p>
+        <noscript><p>Windows, in PowerShell: <code>irm https://raw.githubusercontent.com/elnurastanov/usaige/main/install.ps1 | iex</code></p></noscript>
+      </div>
+      <div class="install" id="install-windows" data-os="windows" role="tabpanel" hidden>
+        <div class="cmd">
+          <b aria-hidden="true">&gt;</b>
+          <code id="cmd-windows">irm https://raw.githubusercontent.com/elnurastanov/usaige/main/install.ps1 | iex</code>
+          <button class="copy" type="button" data-copy="cmd-windows" aria-label="Copy install command" title="Copy"><svg><use href="#copy"/></svg></button>
+        </div>
+        <p class="links">Paste in PowerShell · <a href="#download">Download installer</a> · <a href="https://github.com/elnurastanov/usaige/blob/main/install.ps1">Read the script</a></p>
+      </div>
+      <div class="install" id="install-linux" data-os="linux" role="tabpanel" hidden>
+        <div class="cmd">
+          <b aria-hidden="true">$</b>
+          <code id="cmd-linux">curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash</code>
+          <button class="copy" type="button" data-copy="cmd-linux" aria-label="Copy install command" title="Copy"><svg><use href="#copy"/></svg></button>
+        </div>
+        <p class="links">Paste in a terminal · <a href="#download">.deb, .rpm or AppImage</a> · <a href="https://github.com/elnurastanov/usaige/blob/main/install.sh">Read the script</a></p>
+      </div>
     </div>
   </header>
 
   <div class="wrap features">
-    <!-- 1 · Menu bar: mirrors MenuBarView.swift (320 pt popover) and MenuBarIcon.ring (18 pt template image). -->
+    <!-- 1 · Menu bar or tray: one slide per system, each with the same popover.
+         macOS mirrors MenuBarView.swift (320 pt popover) and MenuBarIcon.ring (18 pt template image).
+         Windows and Linux mirror apps/windows-linux (ui/popover.html; tray ring from tray/mod.rs: taskbar-coloured
+         digits on Windows, white with a dark edge on Linux; popover above the taskbar, or below the top panel). -->
     <div class="feature">
       <div class="text">
-        <h2>Lives in your menu bar.</h2>
-        <p>The number is usage. The ring is time left until reset.</p>
+        <h2>Lives in your menu bar or tray.</h2>
+        <p>The number is usage. The ring is time left until reset. On macOS, Windows and Linux.</p>
       </div>
-      <div class="visual wall" data-narrow="200" role="img" aria-label="The Usaige ring in the macOS menu bar, with its usage popover open">
-        <div class="canvas">
-          <div class="mbar">
-            <div class="menus"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span></div>
-            <div class="status open">
-              <svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>
-                <circle class="arc" cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="40 100" transform="rotate(-90 9 9)"/>
-                <text x="9" y="11.9" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="ui-rounded, -apple-system, sans-serif">54</text></svg>
-              <div class="popover mac">
-                <div class="pop-head"><span>Us<b>ai</b>ge</span><svg><use href="#refresh"/></svg></div>
-                <div class="div"></div>
-                <div class="pop-body">
-                  <div class="psec">
-                    <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude <span class="plan">Pro</span></div>
-                    <div class="mrow"><div class="mtop"><span>Session (5h)</span><b>54%</b></div><div class="mbar6"><i style="--w:54%"></i></div><div class="mdet">resets in 2h 10m</div></div>
-                    <div class="mrow"><div class="mtop"><span>Weekly</span><b>11%</b></div><div class="mbar6"><i style="--w:11%"></i></div><div class="mdet">resets in 3d 6h</div></div>
-                  </div>
-                  <div class="psec cursor-tint">
-                    <div class="phead"><svg><use href="#cursor"/></svg>Cursor <span class="plan">Team</span></div>
-                    <div class="mrow"><div class="mtop"><span>Included usage</span><b>32%</b></div><div class="mbar6"><i style="--w:32%"></i></div><div class="mdet">$6.40 of $20.00 · resets in 14d</div></div>
+      <div class="slider">
+        <div class="visual" data-narrow="200">
+          <div class="slides">
+            <div class="slide wall" data-os="macos" role="img" aria-label="The Usaige ring in the macOS menu bar, with its usage popover open">
+            <div class="canvas">
+              <div class="mbar">
+                <div class="menus"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span></div>
+                <div class="status open">
+                  <svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>
+                    <circle class="arc" cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="40 100" transform="rotate(-90 9 9)"/>
+                    <text x="9" y="11.9" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="ui-rounded, -apple-system, sans-serif">54</text></svg>
+                  <div class="popover mac">
+                    <div class="pop-head"><span>Us<b>ai</b>ge</span><svg><use href="#refresh"/></svg></div>
+                    <div class="div"></div>
+                    <div class="pop-body">
+                      <div class="psec">
+                        <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude <span class="plan">Pro</span></div>
+                        <div class="mrow"><div class="mtop"><span>Session (5h)</span><b>54%</b></div><div class="mbar6"><i style="--w:54%"></i></div><div class="mdet">resets in 2h 10m</div></div>
+                        <div class="mrow"><div class="mtop"><span>Weekly</span><b>11%</b></div><div class="mbar6"><i style="--w:11%"></i></div><div class="mdet">resets in 3d 6h</div></div>
+                      </div>
+                      <div class="psec cursor-tint">
+                        <div class="phead"><svg><use href="#cursor"/></svg>Cursor <span class="plan">Team</span></div>
+                        <div class="mrow"><div class="mtop"><span>Included usage</span><b>32%</b></div><div class="mbar6"><i style="--w:32%"></i></div><div class="mdet">$6.40 of $20.00 · resets in 14d</div></div>
+                      </div>
+                    </div>
+                    <div class="div"></div>
+                    <div class="pop-foot">Usage updated 9:41 AM</div>
                   </div>
                 </div>
-                <div class="div"></div>
-                <div class="pop-foot">Usage updated 9:41 AM</div>
+                <svg><use href="#cc"/></svg>
+                <svg><use href="#wifi"/></svg>
+                <svg style="width:26px"><use href="#battery"/></svg>
+                <span><span class="date">Mon Dec 14&nbsp;&nbsp;</span>9:41 AM</span>
               </div>
             </div>
-            <svg><use href="#cc"/></svg>
-            <svg><use href="#wifi"/></svg>
-            <svg style="width:26px"><use href="#battery"/></svg>
-            <span><span class="date">Mon Dec 14&nbsp;&nbsp;</span>9:41 AM</span>
+            </div>
+            <div class="slide wall-win" data-os="windows" role="img" aria-label="The Usaige ring in the Windows taskbar, with its usage popover open">
+              <div class="canvas">
+                <div class="tray-pop rp win">
+                  <header class="rp-head"><span class="rp-brand">Us<span>ai</span>ge</span><span class="rp-icon"><svg><use href="#refresh"/></svg></span></header>
+                  <div class="rp-sections">
+                    <section class="rp-sec claude">
+                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude</strong><span class="rp-plan">Pro</span></div>
+                      <div class="rp-meter"><div class="rp-top"><span>Session (5h)</span><b>54%</b></div><div class="rp-bar"><i style="--w:54%"></i></div><span class="rp-muted">resets in 2h 10m</span></div>
+                      <div class="rp-meter"><div class="rp-top"><span>Weekly</span><b>11%</b></div><div class="rp-bar"><i style="--w:11%"></i></div><span class="rp-muted">resets in 3d 6h</span></div>
+                    </section>
+                    <section class="rp-sec">
+                      <div class="rp-sec-head"><svg><use href="#cursor"/></svg><strong>Cursor</strong><span class="rp-plan">Team</span></div>
+                      <div class="rp-meter"><div class="rp-top"><span>Included usage</span><b>32%</b></div><div class="rp-bar"><i style="--w:32%"></i></div><span class="rp-muted">$6.40 of $20.00 · resets in 14d</span></div>
+                    </section>
+                  </div>
+                  <footer class="rp-foot">Usage updated 9:41 AM</footer>
+                </div>
+                <div class="taskbar win-ui">
+                  <div class="tb-apps" aria-hidden="true"><svg class="start"><use href="#windows"/></svg><i class="app files"></i><i class="app web"></i><i class="app term"></i></div>
+                  <div class="tb-tray">
+                    <svg class="glyph"><use href="#chevron"/></svg>
+                    <span class="tray-icon open"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="#21A9B5" stroke-opacity=".3" stroke-width="1.6"/>
+                  <circle class="arc" cx="8" cy="8" r="6.6" fill="none" stroke="#21A9B5" stroke-width="1.6" pathLength="100" stroke-dasharray="40 100" transform="rotate(-90 8 8)"/>
+                  <text x="8" y="10.6" text-anchor="middle" font-size="7" font-weight="600" fill="currentColor" font-family="'Segoe UI Variable', 'Segoe UI', sans-serif">54</text></svg></span>
+                    <svg class="glyph"><use href="#wifi"/></svg>
+                    <svg class="glyph"><use href="#volume"/></svg>
+                    <svg class="glyph" style="width:20px"><use href="#battery"/></svg>
+                    <span class="clock"><span>9:41 AM</span><span>12/14/2026</span></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="slide wall-lnx" data-os="linux" role="img" aria-label="The Usaige ring in a Linux panel, with its usage popover open">
+              <div class="canvas">
+                <div class="panel-top lnx-ui">
+                  <div class="workspaces" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+                  <span class="clock">Mon Dec 14 9:41</span>
+                  <div class="tb-tray">
+                    <span class="tray-icon open"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="#21A9B5" stroke-opacity=".3" stroke-width="1.6"/>
+                  <circle class="arc" cx="8" cy="8" r="6.6" fill="none" stroke="#21A9B5" stroke-width="1.6" pathLength="100" stroke-dasharray="40 100" transform="rotate(-90 8 8)"/>
+                  <text x="8" y="10.8" text-anchor="middle" font-size="7.6" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width="1.2" paint-order="stroke" font-family="Cantarell, 'Noto Sans', sans-serif">54</text></svg></span>
+                    <svg class="glyph"><use href="#wifi"/></svg>
+                    <svg class="glyph"><use href="#volume"/></svg>
+                    <svg class="glyph" style="width:20px"><use href="#battery"/></svg>
+                  </div>
+                </div>
+                <div class="tray-pop rp lnx">
+                  <header class="rp-head"><span class="rp-brand">Us<span>ai</span>ge</span><span class="rp-icon"><svg><use href="#refresh"/></svg></span></header>
+                  <div class="rp-sections">
+                    <section class="rp-sec claude">
+                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude</strong><span class="rp-plan">Pro</span></div>
+                      <div class="rp-meter"><div class="rp-top"><span>Session (5h)</span><b>54%</b></div><div class="rp-bar"><i style="--w:54%"></i></div><span class="rp-muted">resets in 2h 10m</span></div>
+                      <div class="rp-meter"><div class="rp-top"><span>Weekly</span><b>11%</b></div><div class="rp-bar"><i style="--w:11%"></i></div><span class="rp-muted">resets in 3d 6h</span></div>
+                    </section>
+                    <section class="rp-sec">
+                      <div class="rp-sec-head"><svg><use href="#cursor"/></svg><strong>Cursor</strong><span class="rp-plan">Team</span></div>
+                      <div class="rp-meter"><div class="rp-top"><span>Included usage</span><b>32%</b></div><div class="rp-bar"><i style="--w:32%"></i></div><span class="rp-muted">$6.40 of $20.00 · resets in 14d</span></div>
+                    </section>
+                  </div>
+                  <footer class="rp-foot">Usage updated 9:41 AM</footer>
+                </div>
+              </div>
+            </div>
           </div>
+        </div>
+        <div class="seg slide-nav" role="tablist" aria-label="System shown">
+          <button type="button" role="tab" data-os="macos" aria-selected="true">macOS</button>
+          <button type="button" role="tab" data-os="windows" aria-selected="false">Windows</button>
+          <button type="button" role="tab" data-os="linux" aria-selected="false">Linux</button>
         </div>
       </div>
     </div>
@@ -453,7 +679,7 @@ footer a:hover { color: var(--fg); }
     <div class="feature">
       <div class="text">
         <h2>Right on your desktop.</h2>
-        <p>Small, medium and large widgets.</p>
+        <p>Small, medium and large widgets on macOS.</p>
       </div>
       <div class="visual wall" data-narrow="fluid" role="img" aria-label="Small and medium Usaige widgets on the macOS desktop">
         <div class="canvas">
@@ -506,9 +732,9 @@ footer a:hover { color: var(--fg); }
     <div class="feature">
       <div class="text">
         <h2>Private by design.</h2>
-        <p>Straight from your Mac to Claude and Cursor. No server. No tracking.</p>
+        <p>Straight from your computer to Claude and Cursor. No server. No tracking.</p>
       </div>
-      <div class="visual" role="img" aria-label="Your Mac talks directly to Claude and Cursor, with no Usaige server in between">
+      <div class="visual" role="img" aria-label="Your computer talks directly to Claude and Cursor, with no Usaige server in between">
         <svg class="flow-svg" viewBox="0 0 560 332" preserveAspectRatio="xMidYMid meet">
           <path class="flow" d="M214 150 C 292 150, 292 80, 370 80"/>
           <path class="flow back" d="M214 150 C 292 150, 292 80, 370 80" style="opacity:.35"/>
@@ -517,8 +743,8 @@ footer a:hover { color: var(--fg); }
           <path class="blocked" d="M127 206 C 127 270, 190 288, 262 288"/>
 
           <rect class="node" x="40" y="126" width="174" height="80" rx="18"/>
-          <use href="#laptop" x="62" y="152" width="28" height="28" style="color:var(--fg)"/>
-          <text class="label" x="100" y="171">Your Mac</text>
+          <use href="#laptop" x="56" y="152" width="28" height="28" style="color:var(--fg)"/>
+          <text class="label" x="92" y="171">Your computer</text>
           <circle cx="210" cy="128" r="14" fill="var(--btn)"/>
           <rect x="204" y="127" width="12" height="9" rx="2" fill="var(--btn-fg)"/>
           <path d="M206.5 127v-2.5a3.5 3.5 0 0 1 7 0V127" fill="none" stroke="var(--btn-fg)" stroke-width="1.8" stroke-linecap="round"/>
@@ -585,24 +811,28 @@ footer a:hover { color: var(--fg); }
     <div class="wrap">
       <h2>Download</h2>
       <div class="downloads">
-        <div class="dl main">
-          <svg><use href="#laptop"/></svg>
+        <!-- The card for the visitor's system is highlighted and comes first (script below). -->
+        <div class="dl main" data-os="macos">
+          <svg aria-hidden="true"><use href="#apple"/></svg>
           <h3>macOS</h3>
           <p>macOS 14 or later · Apple silicon and Intel</p>
-          <a class="btn btn-primary" href="https://github.com/elnurastanov/usaige/releases/download/v0.1.0/Usaige-0.1.0-macos.dmg"><svg><use href="#download"/></svg>Download .dmg</a>
+          <a class="btn btn-primary" href="https://github.com/elnurastanov/usaige/releases/download/v0.3.0/Usaige-0.3.0-macos.dmg"><svg><use href="#download"/></svg>Download .dmg</a>
         </div>
-        <div class="dl soon">
-          <svg><use href="#window"/></svg>
+        <div class="dl" data-os="windows">
+          <svg aria-hidden="true"><use href="#windows"/></svg>
           <h3>Windows</h3>
-          <p>Soon</p>
+          <p>Windows 10 and 11 · x64</p>
+          <a class="btn btn-primary" href="https://github.com/elnurastanov/usaige/releases/download/v0.3.0/Usaige-0.3.0-windows-x64-setup.exe"><svg><use href="#download"/></svg>Download .exe</a>
         </div>
-        <div class="dl soon">
-          <svg><use href="#terminal"/></svg>
+        <div class="dl" data-os="linux">
+          <svg aria-hidden="true"><use href="#linux"/></svg>
           <h3>Linux</h3>
-          <p>Soon</p>
+          <p>x86-64 · GNOME needs the AppIndicator extension</p>
+          <a class="btn btn-primary" href="https://github.com/elnurastanov/usaige/releases/download/v0.3.0/Usaige-0.3.0-linux-amd64.deb"><svg><use href="#download"/></svg>Download .deb</a>
+          <p class="more links"><a href="https://github.com/elnurastanov/usaige/releases/download/v0.3.0/Usaige-0.3.0-linux-x86_64.rpm">.rpm</a> · <a href="https://github.com/elnurastanov/usaige/releases/download/v0.3.0/Usaige-0.3.0-linux-x86_64.AppImage">AppImage</a></p>
         </div>
       </div>
-      <p class="links">v0.1.0 · <a href="https://github.com/elnurastanov/usaige/releases/download/v0.1.0/Usaige-0.1.0-macos.dmg.sha256">SHA-256</a> · <a href="https://github.com/elnurastanov/usaige/releases">All releases</a></p>
+      <p class="links">v0.3.0 · <a href="https://github.com/elnurastanov/usaige/releases/tag/v0.3.0">SHA-256 checksums</a> · <a href="https://github.com/elnurastanov/usaige/releases">All releases</a></p>
     </div>
   </section>
 </main>
@@ -616,6 +846,39 @@ footer a:hover { color: var(--fg); }
   </div>
 </footer>
 <script>
+  // The visitor's system: picks the install command and highlights its download. macOS when unsure (phones too).
+  const ua = navigator.userAgentData?.platform || navigator.platform || "";
+  const system = /win/i.test(ua) ? "windows"
+    : /linux|x11|cros/i.test(ua) && !/android/i.test(navigator.userAgent) ? "linux" : "macos";
+  // The menu bar / tray slides: they move on by themselves every few seconds (not with Reduce Motion, and not once
+  // the visitor picks one), pausing while the pointer or focus is on them.
+  const slider = document.querySelector(".slider"), slides = [...slider.querySelectorAll(".slide")];
+  const slideTabs = slider.querySelectorAll(".slide-nav button");
+  let current = 0, autoplay = !matchMedia("(prefers-reduced-motion: reduce)").matches, paused = false;
+  function showSlide(i) {
+    current = (i + slides.length) % slides.length;
+    slider.querySelector(".slides").style.transform = `translateX(${-100 * current / slides.length}%)`;
+    slides.forEach((s, n) => { s.setAttribute("aria-hidden", String(n !== current)); });
+    for (const t of slideTabs) t.setAttribute("aria-selected", String(t.dataset.os === slides[current].dataset.os));
+  }
+  const slideOf = (os) => slides.findIndex((s) => s.dataset.os === os);
+  for (const t of slideTabs) t.addEventListener("click", () => { autoplay = false; showSlide(slideOf(t.dataset.os)); });
+  slider.addEventListener("pointerenter", () => { paused = true; });
+  slider.addEventListener("pointerleave", () => { paused = false; });
+  slider.addEventListener("focusin", () => { paused = true; });
+  slider.addEventListener("focusout", () => { paused = false; });
+  setInterval(() => { if (autoplay && !paused && !document.hidden) showSlide(current + 1); }, 5000);
+
+  // The hero's picker: the install command, the highlighted download and the slide shown first.
+  const tabs = document.querySelectorAll(".os-tabs button");
+  function pick(os) {
+    for (const t of tabs) t.setAttribute("aria-selected", String(t.dataset.os === os));
+    for (const p of document.querySelectorAll(".install")) p.hidden = p.dataset.os !== os;
+    for (const d of document.querySelectorAll(".dl")) d.classList.toggle("main", d.dataset.os === os);
+    showSlide(slideOf(os));
+  }
+  for (const t of tabs) t.addEventListener("click", () => pick(t.dataset.os));
+  pick(system);
   // Copy the install command.
   for (const b of document.querySelectorAll("[data-copy]")) {
     const icon = b.querySelector("use");
@@ -631,12 +894,12 @@ footer a:hover { color: var(--fg); }
   // (data-narrow="fluid") or a crop of the 600-wide scene starting at data-narrow="<x>".
   const fit = new ResizeObserver((entries) => {
     for (const e of entries) {
-      const v = e.target, canvas = v.querySelector(".canvas"), w = e.contentRect.width;
+      const v = e.target, canvases = v.querySelectorAll(".canvas"), w = e.contentRect.width;
       const mode = v.dataset.narrow, narrow = mode && w < 520, W = narrow ? 400 : 600;
       const shift = narrow && mode !== "fluid" ? Number(mode) : 0;
       v.classList.toggle("narrow", !!narrow);
       v.style.aspectRatio = `${W} / 420`;
-      if (canvas) {
+      for (const canvas of canvases) {
         canvas.style.width = (narrow && mode === "fluid" ? W : 600) + "px";
         canvas.style.transform = `scale(${w / W}) translateX(${-shift}px)`;
       }

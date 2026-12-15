@@ -123,6 +123,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 }
 
 fn main() {
+    support::logfile::init();
     let start_hidden = std::env::args().any(|a| a == "--hidden");
     tauri::Builder::default()
         // Starting Usaige again shows the running copy's window.

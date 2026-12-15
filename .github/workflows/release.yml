@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v0.1.0 to build the installers and publish a GitHub release.
-# macOS (.dmg); from v0.3.0 also Windows (.exe) and Linux (.deb, .rpm, .AppImage). Android (.apk) joins later.
+# Push a tag like v0.3.0 to build the installers and publish a GitHub release: macOS (.dmg), Windows (.exe) and
+# Linux (.deb, .rpm, .AppImage), all at that version (scripts/version.sh). Android (.apk) joins later.
 # File names are what install.sh / install.ps1 download; each file gets a .sha256 next to it.
 # No audit, lint or tests here: changes reach main only through pull requests, whose CI ran them (ci.yml). The
 # release only checks that the tag is on main, so it builds a commit those checks passed.
@@ -40,10 +40,9 @@ jobs:
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       - run: brew install xcodegen
-      - name: Check tag matches app version
-        run: |
-          app=$(grep -E '^\s+MARKETING_VERSION:' apps/macos/project.yml | sed -E 's/.*"(.*)".*/\1/')
-          [ "v$app" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME ≠ app version $app"; exit 1; }
+      - name: Check every app is at the tag's version
+        shell: bash
+        run: bash scripts/version.sh --check "${GITHUB_REF_NAME#v}"
       - run: ./apps/macos/scripts/package-dmg.sh
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
@@ -52,11 +51,10 @@ jobs:
             dist/*.sha256
           generate_release_notes: true
 
-  # Windows and Linux ship from 0.3 (M4); earlier tags are macOS-only releases.
+  # Every release ships all three apps, at the same version (scripts/version.sh).
   linux:
     name: Linux .deb, .rpm, .AppImage
     needs: macos # it creates the release; this job adds its files
-    if: ${{ !startsWith(github.ref_name, 'v0.1.') && !startsWith(github.ref_name, 'v0.2.') }}
     permissions:
       contents: write
     runs-on: ubuntu-22.04 # oldest supported glibc for the AppImage
@@ -71,10 +69,9 @@ jobs:
           # appindicator: unused on Linux (Usaige has its own tray item), but the bundler requires it because the
           # Windows-only tray-icon feature is in Cargo.toml.
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libgtk-layer-shell0 libayatana-appindicator3-dev
-      - name: Check tag matches app version
-        run: |
-          app=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
-          [ "v$app" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME ≠ app version $app"; exit 1; }
+      - name: Check every app is at the tag's version
+        shell: bash
+        run: bash scripts/version.sh --check "${GITHUB_REF_NAME#v}"
       - name: Build
         working-directory: apps/windows-linux
         env:
@@ -98,7 +95,6 @@ jobs:
   windows:
     name: Windows .exe
     needs: macos # it creates the release; this job adds its files
-    if: ${{ !startsWith(github.ref_name, 'v0.1.') && !startsWith(github.ref_name, 'v0.2.') }}
     permissions:
       contents: write
     runs-on: windows-latest
@@ -107,14 +103,19 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
-      - name: Check tag matches app version
-        shell: pwsh
-        run: |
-          $app = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"').Matches[0].Groups[1].Value
-          if ("v$app" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME ≠ app version $app" }
+      - name: Check every app is at the tag's version
+        shell: bash
+        run: bash scripts/version.sh --check "${GITHUB_REF_NAME#v}"
       - name: Build
         working-directory: apps/windows-linux
         run: npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis
+      - name: Check it runs without the Visual C++ Redistributable
+        shell: bash
+        # The C runtime is linked in (.cargo/config.toml); a fresh Windows has none of these DLLs.
+        run: |
+          if grep -aiqE 'vcruntime140|msvcp140' target/release/usaige.exe; then
+            echo "usaige.exe needs the Visual C++ runtime DLLs: link the C runtime statically"; exit 1
+          fi
       - name: Name and checksum
         shell: pwsh
         run: |

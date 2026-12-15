@@ -1,6 +1,6 @@
 //! Linux tray: Usaige's own StatusNotifierItem (KDE, GNOME with the AppIndicator extension, waybar, quickshell, …).
 //! Left click toggles the popover, middle click opens the window, right click shows the menu (the tray host draws
-//! it from the item's D-Bus menu).
+//! it from the item's D-Bus menu): Open Usaige and Quit Usaige, and on GNOME the usage too (`usage_in_menu`).
 
 use std::sync::Mutex;
 
@@ -8,13 +8,28 @@ use ksni::menu::StandardItem;
 use ksni::{Icon, MenuItem, ToolTip, TrayMethods};
 use tauri::AppHandle;
 
-use super::{app_icon_png, icon_and_tooltip, menu_lines, refresh_enabled, refresh_text, SIZE};
-use crate::model::{now_unix, View};
+use super::{app_icon_png, icon_and_tooltip, Look, SIZE};
+use crate::model::{self, now_unix, View};
 use crate::popover::{self, Anchor};
 
 struct Tray {
     app: AppHandle,
     view: View,
+    /// See `usage_in_menu`.
+    usage_in_menu: bool,
+}
+
+/// Whether the menu lists the usage: on GNOME only. Its tray (the AppIndicator extension) opens the menu on a left
+/// click as well, and only a double click reaches the popover, which GNOME then puts in the middle of the screen; so
+/// there the menu is where the usage is. Elsewhere a left click opens the popover by the icon, and the menu has only
+/// Open Usaige and Quit Usaige.
+fn usage_in_menu() -> bool {
+    is_gnome(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref())
+}
+
+/// `XDG_CURRENT_DESKTOP` is a `:`-separated list, e.g. `ubuntu:GNOME` on Ubuntu.
+fn is_gnome(desktop: Option<&str>) -> bool {
+    desktop.is_some_and(|d| d.split(':').any(|name| name.eq_ignore_ascii_case("gnome")))
 }
 
 /// The running tray item; `None` while "Show in tray" is off or no tray host was found.
@@ -39,7 +54,14 @@ pub fn update(app: &AppHandle, view: &View) {
                 *HANDLE.lock().unwrap() = None;
                 handle.shutdown().await;
             }
-            (None, true) => match (Tray { app, view }).spawn().await {
+            (None, true) => match (Tray {
+                app,
+                view,
+                usage_in_menu: usage_in_menu(),
+            })
+            .spawn()
+            .await
+            {
                 Ok(handle) => *HANDLE.lock().unwrap() = Some(handle),
                 Err(e) => log::warn!("No tray: {e}"),
             },
@@ -64,7 +86,7 @@ impl ksni::Tray for Tray {
         // Several sizes, so the host picks one instead of scaling (and blurring) a single image.
         [16, 22, 24, 32, 48, 64]
             .into_iter()
-            .map(|size| icon(size, &ring.draw(size)))
+            .map(|size| icon(size, &ring.draw(size, &Look::PANEL)))
             .collect()
     }
 
@@ -86,28 +108,34 @@ impl ksni::Tray for Tray {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        let (_, texts) = menu_lines(&self.view, now_unix());
-        let mut items: Vec<MenuItem<Self>> = texts
-            .into_iter()
-            .map(|label| {
+        let mut items: Vec<MenuItem<Self>> = Vec::new();
+        if self.usage_in_menu {
+            let lines = usage_lines(&self.view, now_unix());
+            items.extend(lines.into_iter().map(|label| {
                 StandardItem {
                     label,
                     enabled: false,
                     ..Default::default()
                 }
                 .into()
-            })
-            .collect();
-        items.push(MenuItem::Separator);
-        items.push(
-            StandardItem {
-                label: refresh_text(&self.view).into(),
-                enabled: refresh_enabled(&self.view),
-                activate: Box::new(|t: &mut Self| crate::refresh_in_background(&t.app)),
-                ..Default::default()
-            }
-            .into(),
-        );
+            }));
+            items.push(MenuItem::Separator);
+            let refreshing = self.view.refreshing;
+            items.push(
+                StandardItem {
+                    label: if refreshing {
+                        "Refreshing…"
+                    } else {
+                        "Refresh now"
+                    }
+                    .into(),
+                    enabled: !refreshing && self.view.providers.iter().any(|p| p.connected),
+                    activate: Box::new(|t: &mut Self| crate::refresh_in_background(&t.app)),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
         items.push(
             StandardItem {
                 label: "Open Usaige".into(),
@@ -126,6 +154,37 @@ impl ksni::Tray for Tray {
             .into(),
         );
         items
+    }
+}
+
+/// The usage lines (disabled items): per connected provider, favorite first, a header and one line per meter.
+fn usage_lines(view: &View, now: i64) -> Vec<String> {
+    let providers = view.connected_favorite_first();
+    if providers.is_empty() {
+        return vec!["No providers connected: open Usaige and click Connect".into()];
+    }
+    let mut lines = Vec::new();
+    for p in providers {
+        let mut header = p.name.to_string();
+        if let Some(plan) = p.usage.as_ref().and_then(|u| u.plan.as_ref()) {
+            header.push_str(&format!(" · {plan}"));
+        }
+        lines.push(header);
+        for m in p.usage.iter().flat_map(|u| &u.meters) {
+            lines.push(format!("    {}: {}", m.label, model::meter_summary(m, now)));
+        }
+        if let Some(error) = &p.error {
+            lines.push(format!("    ⚠ {}", shorten(error, 70)));
+        }
+    }
+    lines
+}
+
+fn shorten(text: &str, max: usize) -> String {
+    if text.chars().count() > max {
+        format!("{}…", text.chars().take(max).collect::<String>())
+    } else {
+        text.to_string()
     }
 }
 
@@ -150,4 +209,33 @@ fn app_icon_rgba() -> Vec<u8> {
     tauri::image::Image::from_bytes(app_icon_png())
         .map(|i| i.rgba().to_vec())
         .unwrap_or_else(|_| vec![0; SIZE * SIZE * 4])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gnome_desktops() {
+        for desktop in ["GNOME", "ubuntu:GNOME", "GNOME-Classic:GNOME", "gnome"] {
+            assert!(is_gnome(Some(desktop)), "{desktop}");
+        }
+        for desktop in [
+            "KDE",
+            "niri",
+            "Hyprland",
+            "X-Cinnamon",
+            "GNOME-Flashback",
+            "",
+        ] {
+            assert!(!is_gnome(Some(desktop)), "{desktop}");
+        }
+        assert!(!is_gnome(None));
+    }
+
+    #[test]
+    fn long_errors_are_shortened() {
+        assert_eq!(shorten("abc", 5), "abc");
+        assert_eq!(shorten("abcdef", 3), "abc…");
+    }
 }

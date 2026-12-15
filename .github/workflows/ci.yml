@@ -39,12 +39,16 @@ jobs:
           echo "Changed files:"; cat changed.txt
           changed() { if grep -qE "$1" changed.txt; then echo true; else echo false; fi; }
           either() { if [ "$1" = true ] || [ "$2" = true ]; then echo true; else echo false; fi; }
-          # Both apps are built from the core and the shared Cargo workspace; CI changes are tried on everything.
-          core=$(changed '^(core/|Cargo\.(toml|lock)$|\.github/)')
+          # Both apps are built from the core and the shared Cargo workspace (and its .cargo config); CI changes are tried on
+          # everything.
+          core=$(changed '^(core/|Cargo\.(toml|lock)$|\.cargo/|\.github/)')
           macos=$(either "$core" "$(changed '^apps/macos/')")
           desktop=$(either "$core" "$(changed '^apps/windows-linux/')")
           apps=$(either "$macos" "$desktop")
           printf 'core=%s\nmacos=%s\ndesktop=%s\napps=%s\n' "$core" "$macos" "$desktop" "$apps" | tee -a "$GITHUB_OUTPUT"
+      # Every app (macOS, Windows, Linux) has the same version: scripts/version.sh sets them all.
+      - name: Same version in every app
+        run: bash scripts/version.sh --check
 
   checks:
     needs: changes
@@ -137,6 +141,13 @@ jobs:
       - name: Build installer (.exe)
         working-directory: apps/windows-linux
         run: npx --yes @tauri-apps/cli@2.13.1 build --bundles nsis
+      - name: Check it runs without the Visual C++ Redistributable
+        shell: bash
+        # The C runtime is linked in (.cargo/config.toml); a fresh Windows has none of these DLLs.
+        run: |
+          if grep -aiqE 'vcruntime140|msvcp140' target/release/usaige.exe; then
+            echo "usaige.exe needs the Visual C++ runtime DLLs: link the C runtime statically"; exit 1
+          fi
       - name: Name the installer
         shell: bash
         run: |

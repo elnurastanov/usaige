@@ -52,3 +52,5 @@ tauri = { version = "2", features = ["tray-icon"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls"] }
 keyring-core = "1"
 windows-native-keyring-store = { version = "1", default-features = false }
+# Tray icon size, taskbar light/dark mode and the window in front (Microsoft's own bindings; already used by Tauri).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }

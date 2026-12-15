@@ -31,10 +31,13 @@ Non-goals (for now): team dashboards, historical analytics, cost optimisation ad
 
 Desktop first: Android and computer → phone sharing come after the desktop 1.0.
 
-Versioning: SemVer. Before 1.0 the MINOR number is the app release (0.1 = M1, 0.2 = M3, 0.3 = M4; the landing
-page has no app version), PATCH = fixes and small features within it. The app version lives in
-`apps/macos/project.yml` (`MARKETING_VERSION`) and `Cargo.toml` (`workspace.package.version`); keep them equal.
-A `vX.Y.Z` tag builds the release.
+Versioning: SemVer, with **one version for every app**: macOS, Windows and Linux always carry the same number, and
+every release ships all three (0.1.0 was macOS only, before the others existed). Before 1.0 the MINOR number is
+the milestone release (0.1 = M1, 0.2 = M3, 0.3 = M4; the landing page has no app version), PATCH = fixes and small
+features within it. `scripts/version.sh X.Y.Z` sets it everywhere: `Cargo.toml` (`workspace.package.version`,
+used by the core and the Windows/Linux app) and `Cargo.lock`, and `apps/macos/project.yml` (`MARKETING_VERSION`,
+and the build number `CURRENT_PROJECT_VERSION` = MAJOR × 10000 + MINOR × 100 + PATCH, so it only goes up). CI fails a
+pull request whose versions differ; a `vX.Y.Z` tag builds the release only when every app is at X.Y.Z.
 
 ## 3. User experience (macOS)
 
@@ -152,27 +155,36 @@ Data model:
   again shows the running copy's window (single instance).
 - **Tray item** (follows Show in tray):
   - Icon: like the macOS ring (§3.2) — ring = time left until the favorite's primary limit resets, number = usage
-    percent, drawn in Rust as vectors (rounded stroke digits, about half the icon tall; three digits smaller):
-    Usaige teal `#21A9B5` (red ≥ 90 %), white number with a soft dark edge so it reads on light and dark panels.
-    Linux sends 16, 22, 24, 32, 48 and 64 px versions so the tray host doesn't blur a scaled one; Windows gets
-    32 px. The app icon while nothing is connected. Tooltip: "Used 54%, resets in 2h 10m".
+    percent, drawn in Rust as vectors (rounded stroke digits; three digits smaller) in Usaige teal `#21A9B5` (red
+    ≥ 90 %). Linux: digits about half the icon tall, white with a soft dark edge so they read on light and dark
+    panels; 16, 22, 24, 32, 48 and 64 px versions so the tray host doesn't blur a scaled one. Windows: digits a
+    little smaller (46 %), in the taskbar's own text colour (dark on a light taskbar, white on a dark one; read at
+    each redraw), drawn at the taskbar's exact icon size (16 px at 100 % scaling, 24 at 150 %, …) so Windows
+    doesn't resample it. The app icon while nothing is connected. Tooltip: "Used 54%, resets in 2h 10m".
   - **Left click: the usage popover** (`popover.html`), the same content as the macOS popover (§3.2): header with
     refresh, one section per connected provider (favorite first) with its meters and errors, "Usage updated
     <time>"; empty state with **Open Usaige**. 340 px wide, as tall as its content, borderless, always on top, not
-    in the taskbar. Hides when it loses focus, on Escape, or on another click on the icon.
-  - Popover look: a rounded panel (12 px) with a thin border and a soft shadow. Its **background, text and font
-    follow the desktop**; Usaige's own colours (accent, provider and meter colours) never change. Linux: the GTK
-    theme's popover (or window) colours and interface font, read each time the popover gains focus; the window is
-    transparent with 16 px of room for the shadow (clicks there pass through). Where the compositor offers KDE's
-    stable blur protocol (`org_kde_kwin_blur`; e.g. KWin, niri) the panel is 80 %
-    opaque over a blur of what is behind it, requested over GTK's own Wayland connection each time the window
-    maps; elsewhere (GNOME, X11) it is opaque. Windows: light/dark from the system and the Acrylic material Windows
-    uses for its own tray flyouts, with the system's frame, corners and shadow. (`ext-background-effect-v1` is
-    still a staging protocol, so it isn't used yet.)
-  - Right click: menu with every connected provider — "Claude · Pro", one line per meter ("Session (5h): 54% ·
-    resets in 2h 10m") and its error — then **Refresh now**, **Open Usaige**, **Quit Usaige**.
+    in the taskbar. Hides when it loses focus, on Escape, or on another click on the icon. (Windows: when another
+    window comes to the front, checked ten times a second while it shows; Tauri reports WebView2's focus changes as
+    the window's, and those closed the popover as it opened.)
+  - Popover look: a rounded panel (12 px on Linux, 8 px on Windows like its flyouts) with a thin border and a soft
+    shadow, drawn by the page in a transparent window with 16 px of room for the shadow. Its **background, text and
+    font follow the desktop**; Usaige's own colours (accent, provider and meter colours) never change. Linux: the
+    GTK theme's popover (or window) colours and interface font, read each time the popover gains focus; clicks on
+    the shadow room pass through. Where the compositor offers KDE's stable blur protocol (`org_kde_kwin_blur`; e.g.
+    KWin, niri) the panel is 80 % opaque over a blur of what is behind it, requested over GTK's own Wayland
+    connection each time the window maps; elsewhere (GNOME, X11) it is opaque. Windows: light/dark from the system,
+    opaque. (Windows' own frame and Acrylic material aren't used: Windows doesn't round a transparent borderless
+    window, even when asked, so the popover was a square box. `ext-background-effect-v1` is still a staging
+    protocol, so it isn't used on Linux yet.)
+  - Right click: menu with **Open Usaige**, then **Quit Usaige** (like macOS, §3.2). **GNOME only**
+    (`XDG_CURRENT_DESKTOP` lists `GNOME`, e.g. `ubuntu:GNOME`), the menu also lists every connected provider —
+    "Claude · Pro", one line per meter ("Session (5h): 54% · resets in 2h 10m") and its error — and **Refresh
+    now** first. GNOME's tray extension opens the menu on a left click too and passes only a double click to the
+    app, and GNOME puts the popover in the middle of the screen (no layer-shell), so there the menu is where the
+    usage is; a double click still opens the popover.
   - Windows: Tauri's tray icon; the popover sits centred on the icon, above the taskbar (below it when the taskbar
-    is at the top). Menu texts are updated in place every minute (a rebuilt menu would close under the pointer).
+    is at the top).
   - Linux: Usaige's own StatusNotifierItem (`ksni`, D-Bus), not AppIndicator — AppIndicator marks the item as
     menu-only, so tray hosts never pass a left click to the app. Middle click opens the window. Works with KDE,
     waybar, quickshell and other SNI hosts; GNOME needs the "AppIndicator and KStatusNotifierItem Support"
@@ -187,8 +199,9 @@ Data model:
 - No widgets on Windows and Linux.
 - Files: `%LOCALAPPDATA%\app.usaige\` (Windows; the app itself installs to `%LOCALAPPDATA%\Usaige\`),
   `~/.config/usaige/` (Linux): `settings.json` (connected
-  providers, favorite, collapsed cards, Show in tray) and `usage.json` (last usage, shown at the next launch).
-  Owner-only on Linux (`0600` files in a `0700` folder).
+  providers, favorite, collapsed cards, Show in tray), `usage.json` (last usage, shown at the next launch) and
+  `usaige.log` (Usaige's info, warning and error messages and panics, so a crash can be reported; Windows release
+  builds have no console; started afresh past 256 KB). Owner-only on Linux (`0600` files in a `0700` folder).
 - Secrets: Usaige's Cursor key in Windows Credential Manager or the Linux Secret Service (GNOME Keyring, KWallet,
   KeePassXC), service `app.usaige`, account `cursor`. Linux without a Secret Service (common with tiling window
   managers): an owner-only file `~/.config/usaige/cursor-key.json` instead, like an SSH key.
@@ -294,7 +307,8 @@ Windows / Linux app (§4.4). Linux needs WebKitGTK 4.1 and librsvg to build, and
 the popover's placement on Wayland (Arch: `webkit2gtk-4.1 librsvg gtk-layer-shell`; Debian/Ubuntu:
 `libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libgtk-layer-shell0`, plus `libayatana-appindicator3-dev` for
 bundling only: the bundler wants it because of the Windows-only tray feature); Windows needs the MSVC Build Tools and WebView2 (built into
-Windows 10/11).
+Windows 10/11). `.cargo/config.toml` links the C runtime statically on Windows, so `usaige.exe` runs without the
+Visual C++ Redistributable (a fresh Windows lacks `VCRUNTIME140.dll`); CI fails if the exe needs it again.
 
 ```sh
 cargo run -p usaige-desktop                              # run from source

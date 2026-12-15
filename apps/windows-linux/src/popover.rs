@@ -1,5 +1,6 @@
 //! The usage popover: a small borderless window by the tray icon, like the macOS menu bar popover (SPEC §3.2).
-//! A tray click toggles it; it hides when it loses focus or on Escape.
+//! A tray click toggles it; it hides when it loses focus (Windows: when another window comes to the front) or on
+//! Escape.
 //!
 //! Placement:
 //! - Windows: centred on the tray icon, above it (taskbar at the bottom) or below it (taskbar at the top).
@@ -10,10 +11,11 @@
 //!   Without layer-shell (GNOME, or the library missing) the compositor places it.
 //! - Linux on X11: at the click, or at the pointer when the host doesn't say.
 //!
-//! Look: the page draws a rounded panel with a border and a soft shadow. Its background, text and font follow the
-//! desktop (Linux: the GTK theme; Windows: light/dark and the Acrylic flyout material); Usaige's own colours (accent,
-//! provider and meter colours) stay. Linux compositors with a blur protocol blur what is behind the panel (see
-//! `blur.rs`); elsewhere it is opaque.
+//! Look: the window is transparent and the page draws a rounded panel with a border and a soft shadow (corners of 8
+//! pixels on Windows, like its flyouts; 12 on Linux). Its background, text and font follow the desktop (Linux: the GTK
+//! theme; Windows: light/dark); Usaige's own colours (accent, provider and meter colours) stay. Linux compositors with
+//! a blur protocol blur what is behind the panel (see `blur.rs`); elsewhere it is opaque. (Windows' own frame and
+//! Acrylic material aren't used: Windows doesn't round a transparent borderless window, so they made a square box.)
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -25,11 +27,10 @@ pub const POPOVER: &str = "popover";
 const WIDTH: f64 = 340.0;
 /// Room between the popover and the panel / screen edge.
 const GAP: i32 = 8;
-/// Transparent room around the panel for its shadow, in logical pixels. Windows draws its own frame and shadow.
-const INSET: f64 = if cfg!(target_os = "linux") { 16.0 } else { 0.0 };
-/// The panel's corner radius (Linux; the page uses the same value).
-#[cfg(target_os = "linux")]
-const RADIUS: i32 = 12;
+/// Transparent room around the panel for its shadow, in logical pixels.
+const INSET: f64 = 16.0;
+/// The panel's corner radius in logical pixels (the page draws it; Linux also blurs that shape).
+const RADIUS: i32 = if cfg!(windows) { 8 } else { 12 };
 
 /// The panel's height as the page last reported it, in logical pixels.
 static HEIGHT: Mutex<f64> = Mutex::new(240.0);
@@ -104,6 +105,8 @@ pub fn toggle(app: &AppHandle, anchor: Anchor) {
 fn show(window: &WebviewWindow) {
     let _ = window.show();
     let _ = window.set_focus();
+    #[cfg(windows)]
+    watch(window.clone());
 }
 
 /// Hides the popover. Main thread.
@@ -119,12 +122,49 @@ pub fn hide(app: &AppHandle) {
     }
 }
 
-/// The popover lost focus (the user clicked elsewhere): hide it.
+/// The popover lost focus (the user clicked elsewhere): hide it. Linux only; Windows watches the window in front
+/// instead (`watch`).
 pub fn blurred(window: &WebviewWindow) {
+    if cfg!(windows) {
+        return;
+    }
     if window.is_visible().unwrap_or(false) {
         *LAST_BLUR.lock().unwrap() = Some(Instant::now());
         conceal(window);
     }
+}
+
+/// Windows: hides the popover once another window comes to the front (a click elsewhere, the taskbar, Alt+Tab).
+///
+/// Not the focus events: Tauri reports WebView2's focus as the window's, and WebView2 can lose focus while the popover
+/// is still in front (as it is being shown), which closed the popover as soon as it opened. This asks Windows which
+/// window is in front, ten times a second while the popover shows; it starts once the popover has been in front, so a
+/// popover Windows didn't let come to the front stays until the next tray click.
+#[cfg(windows)]
+fn watch(window: WebviewWindow) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SHOWN: AtomicU64 = AtomicU64::new(0);
+    let id = SHOWN.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn(async move {
+        let mut was_in_front = false;
+        loop {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if SHOWN.load(Ordering::SeqCst) != id || !window.is_visible().unwrap_or(false) {
+                return; // hidden, or shown again (that watcher takes over)
+            }
+            let in_front = window
+                .hwnd()
+                .is_ok_and(|hwnd| crate::support::win32::is_foreground(hwnd.0));
+            if in_front {
+                was_in_front = true;
+            } else if was_in_front {
+                *LAST_BLUR.lock().unwrap() = Some(Instant::now());
+                let w = window.clone();
+                let _ = window.run_on_main_thread(move || conceal(&w));
+                return;
+            }
+        }
+    });
 }
 
 /// The page asks for the panel's height, so the popover has no empty space or scrollbar. Main thread.
@@ -134,9 +174,13 @@ pub fn resize(app: &AppHandle, height: f64) {
         *HEIGHT.lock().unwrap() = height;
         let _ = w.set_size(LogicalSize::new(WIDTH + 2.0 * INSET, height + 2.0 * INSET));
         #[cfg(windows)]
-        if let Some(anchor) = *LAST_ANCHOR.lock().unwrap() {
-            // Keep the bottom edge on the taskbar when the content grows.
-            place(&w, anchor);
+        {
+            // Copied out first: `place` takes the lock too (holding it here hung the app).
+            let anchor = *LAST_ANCHOR.lock().unwrap();
+            if let Some(anchor) = anchor {
+                // Keep the bottom edge on the taskbar when the content grows.
+                place(&w, anchor);
+            }
         }
         #[cfg(target_os = "linux")]
         if w.is_visible().unwrap_or(false) {
@@ -151,10 +195,10 @@ pub fn resize(app: &AppHandle, height: f64) {
 pub struct Style {
     /// Transparent room around the panel, in logical pixels.
     inset: f64,
-    /// What is behind the panel is blurred (Linux compositor blur, Windows Acrylic): the page may let it show.
+    /// The panel's corner radius, in logical pixels.
+    radius: i32,
+    /// What is behind the panel is blurred (Linux compositor blur): the page may let it show.
     blur: bool,
-    /// The system draws the frame (Windows): no border, radius or shadow from the page.
-    native_frame: bool,
     /// The desktop's colours and font (Linux), or `None` to follow light/dark only.
     theme: Option<Theme>,
 }
@@ -175,8 +219,8 @@ pub fn style(app: &AppHandle) -> Style {
         let window = app.get_webview_window(POPOVER);
         Style {
             inset: INSET,
+            radius: RADIUS,
             blur: crate::blur::supported(),
-            native_frame: false,
             theme: window.as_ref().and_then(gtk_theme),
         }
     }
@@ -185,8 +229,8 @@ pub fn style(app: &AppHandle) -> Style {
         let _ = app;
         Style {
             inset: INSET,
-            blur: true,
-            native_frame: true,
+            radius: RADIUS,
+            blur: false,
             theme: None,
         }
     }
@@ -262,17 +306,9 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .skip_taskbar(true)
         .always_on_top(true)
         .visible(false)
+        // The page draws the panel, its corners and its shadow.
         .transparent(true)
-        // Windows: the system frame (rounded corners on Windows 11) and shadow. Linux: the page draws its own.
-        .shadow(cfg!(windows));
-    #[cfg(windows)]
-    let window = window.effects(tauri::utils::config::WindowEffectsConfig {
-        // The flyout material Windows uses for its own tray popups.
-        effects: vec![tauri::window::Effect::Acrylic],
-        state: None,
-        radius: None,
-        color: None,
-    });
+        .shadow(false);
     let window = window.build()?;
     #[cfg(target_os = "linux")]
     {
@@ -318,15 +354,18 @@ fn place(window: &WebviewWindow, anchor: Anchor) {
         return;
     };
     let area = monitor.work_area();
+    // The window is the panel plus the transparent inset around it: the panel keeps GAP from the edges.
+    let inset = (INSET * monitor.scale_factor()).round() as i32;
     let size = window.outer_size().unwrap_or_default();
     let (w, h) = (size.width as i32, size.height as i32);
     let (left, top) = (area.position.x, area.position.y);
     let (right, bottom) = (left + area.size.width as i32, top + area.size.height as i32);
-    let px = (cx - w / 2).clamp(left + GAP, (right - w - GAP).max(left + GAP));
+    let (lo, hi) = (left + GAP - inset, right - w - GAP + inset);
+    let px = (cx - w / 2).clamp(lo, hi.max(lo));
     let py = if cy > top + (bottom - top) / 2 {
-        bottom - h - GAP // taskbar at the bottom: above it
+        bottom - h - GAP + inset // taskbar at the bottom: above it
     } else {
-        top + GAP // taskbar at the top: below it
+        top + GAP - inset // taskbar at the top: below it
     };
     let _ = window.set_position(PhysicalPosition::new(px, py));
 }

@@ -1,0 +1,5 @@
+# Windows (MSVC): link the C runtime into the executable. Otherwise usaige.exe needs VCRUNTIME140.dll from the
+# Visual C++ Redistributable, which a fresh Windows doesn't have ("VCRUNTIME140.dll was not found"). CI checks the
+# built exe for it (ci.yml, release.yml).
+[target.'cfg(all(target_os = "windows", target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]
