@@ -164,16 +164,16 @@ Data model:
     in the taskbar. Hides when it loses focus, on Escape, or on another click on the icon. (Windows: when another
     window comes to the front, checked ten times a second while it shows; Tauri reports WebView2's focus changes as
     the window's, and those closed the popover as it opened.)
-  - Popover look: a rounded panel (12 px) with a thin border and a soft shadow. Its **background, text and font
-    follow the desktop**; Usaige's own colours (accent, provider and meter colours) never change. Linux: the GTK
-    theme's popover (or window) colours and interface font, read each time the popover gains focus; the window is
-    transparent with 16 px of room for the shadow (clicks there pass through). Where the compositor offers KDE's
-    stable blur protocol (`org_kde_kwin_blur`; e.g. KWin, niri) the panel is 80 %
-    opaque over a blur of what is behind it, requested over GTK's own Wayland connection each time the window
-    maps; elsewhere (GNOME, X11) it is opaque. Windows: light/dark from the system and the Acrylic material Windows
-    uses for its own tray flyouts, with the system's frame and shadow and (Windows 11) rounded corners, asked for
-    explicitly (`DWMWA_WINDOW_CORNER_PREFERENCE`): a borderless window is square otherwise. (`ext-background-effect-v1` is
-    still a staging protocol, so it isn't used yet.)
+  - Popover look: a rounded panel (12 px on Linux, 8 px on Windows like its flyouts) with a thin border and a soft
+    shadow, drawn by the page in a transparent window with 16 px of room for the shadow. Its **background, text and
+    font follow the desktop**; Usaige's own colours (accent, provider and meter colours) never change. Linux: the
+    GTK theme's popover (or window) colours and interface font, read each time the popover gains focus; clicks on
+    the shadow room pass through. Where the compositor offers KDE's stable blur protocol (`org_kde_kwin_blur`; e.g.
+    KWin, niri) the panel is 80 % opaque over a blur of what is behind it, requested over GTK's own Wayland
+    connection each time the window maps; elsewhere (GNOME, X11) it is opaque. Windows: light/dark from the system,
+    opaque. (Windows' own frame and Acrylic material aren't used: Windows doesn't round a transparent borderless
+    window, even when asked, so the popover was a square box. `ext-background-effect-v1` is still a staging
+    protocol, so it isn't used on Linux yet.)
   - Right click: menu with **Open Usaige**, then **Quit Usaige** (like macOS, §3.2). **GNOME only**
     (`XDG_CURRENT_DESKTOP` lists `GNOME`, e.g. `ubuntu:GNOME`), the menu also lists every connected provider —
     "Claude · Pro", one line per meter ("Session (5h): 54% · resets in 2h 10m") and its error — and **Refresh

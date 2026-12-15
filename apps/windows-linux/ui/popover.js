@@ -68,8 +68,8 @@ async function applyStyle() {
   const style = await invoke("popover_style");
   const root = document.documentElement;
   root.style.setProperty("--inset", `${style.inset}px`);
+  root.style.setProperty("--panel-radius", `${style.radius}px`);
   root.classList.toggle("blur", style.blur);
-  root.classList.toggle("native-frame", style.nativeFrame);
   const theme = style.theme;
   root.classList.toggle("themed", !!theme);
   root.classList.toggle("scheme-dark", !!theme?.dark);

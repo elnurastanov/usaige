@@ -1,11 +1,8 @@
-//! The few Windows things Tauri doesn't expose: the tray icon size, the taskbar's light/dark mode, the window in
-//! front and rounded window corners.
+//! The few Windows facts Tauri doesn't expose: the tray icon size, the taskbar's light/dark mode and the window in
+//! front.
 
 use std::ffi::c_void;
 
-use windows_sys::Win32::Graphics::Dwm::{
-    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
-};
 use windows_sys::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, GetSystemMetrics, SM_CXSMICON,
@@ -41,20 +38,6 @@ pub fn light_taskbar() -> bool {
         )
     };
     status == 0 && value != 0
-}
-
-/// Windows 11: rounds the window's corners, with the system's thin border and shadow, like Windows' own flyouts. A
-/// borderless window has square corners unless it asks. Windows 10 has no rounded corners and ignores this.
-pub fn round_corners(hwnd: *mut c_void) {
-    let preference = DWMWCP_ROUND;
-    unsafe {
-        DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE as u32,
-            (&preference as *const i32).cast(),
-            std::mem::size_of_val(&preference) as u32,
-        );
-    }
 }
 
 /// Whether `hwnd` is the window in front (the one the user last clicked or switched to).

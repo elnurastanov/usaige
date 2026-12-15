@@ -11,10 +11,11 @@
 //!   Without layer-shell (GNOME, or the library missing) the compositor places it.
 //! - Linux on X11: at the click, or at the pointer when the host doesn't say.
 //!
-//! Look: the page draws a rounded panel with a border and a soft shadow. Its background, text and font follow the
-//! desktop (Linux: the GTK theme; Windows: light/dark and the Acrylic flyout material); Usaige's own colours (accent,
-//! provider and meter colours) stay. Linux compositors with a blur protocol blur what is behind the panel (see
-//! `blur.rs`); elsewhere it is opaque.
+//! Look: the window is transparent and the page draws a rounded panel with a border and a soft shadow (corners of 8
+//! pixels on Windows, like its flyouts; 12 on Linux). Its background, text and font follow the desktop (Linux: the GTK
+//! theme; Windows: light/dark); Usaige's own colours (accent, provider and meter colours) stay. Linux compositors with
+//! a blur protocol blur what is behind the panel (see `blur.rs`); elsewhere it is opaque. (Windows' own frame and
+//! Acrylic material aren't used: Windows doesn't round a transparent borderless window, so they made a square box.)
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -26,11 +27,10 @@ pub const POPOVER: &str = "popover";
 const WIDTH: f64 = 340.0;
 /// Room between the popover and the panel / screen edge.
 const GAP: i32 = 8;
-/// Transparent room around the panel for its shadow, in logical pixels. Windows draws its own frame and shadow.
-const INSET: f64 = if cfg!(target_os = "linux") { 16.0 } else { 0.0 };
-/// The panel's corner radius (Linux; the page uses the same value).
-#[cfg(target_os = "linux")]
-const RADIUS: i32 = 12;
+/// Transparent room around the panel for its shadow, in logical pixels.
+const INSET: f64 = 16.0;
+/// The panel's corner radius in logical pixels (the page draws it; Linux also blurs that shape).
+const RADIUS: i32 = if cfg!(windows) { 8 } else { 12 };
 
 /// The panel's height as the page last reported it, in logical pixels.
 static HEIGHT: Mutex<f64> = Mutex::new(240.0);
@@ -195,10 +195,10 @@ pub fn resize(app: &AppHandle, height: f64) {
 pub struct Style {
     /// Transparent room around the panel, in logical pixels.
     inset: f64,
-    /// What is behind the panel is blurred (Linux compositor blur, Windows Acrylic): the page may let it show.
+    /// The panel's corner radius, in logical pixels.
+    radius: i32,
+    /// What is behind the panel is blurred (Linux compositor blur): the page may let it show.
     blur: bool,
-    /// The system draws the frame (Windows): no border, radius or shadow from the page.
-    native_frame: bool,
     /// The desktop's colours and font (Linux), or `None` to follow light/dark only.
     theme: Option<Theme>,
 }
@@ -219,8 +219,8 @@ pub fn style(app: &AppHandle) -> Style {
         let window = app.get_webview_window(POPOVER);
         Style {
             inset: INSET,
+            radius: RADIUS,
             blur: crate::blur::supported(),
-            native_frame: false,
             theme: window.as_ref().and_then(gtk_theme),
         }
     }
@@ -229,8 +229,8 @@ pub fn style(app: &AppHandle) -> Style {
         let _ = app;
         Style {
             inset: INSET,
-            blur: true,
-            native_frame: true,
+            radius: RADIUS,
+            blur: false,
             theme: None,
         }
     }
@@ -306,28 +306,10 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .skip_taskbar(true)
         .always_on_top(true)
         .visible(false)
+        // The page draws the panel, its corners and its shadow.
         .transparent(true)
-        // Windows: the system frame (rounded corners on Windows 11) and shadow. Linux: the page draws its own.
-        .shadow(cfg!(windows));
-    #[cfg(windows)]
-    let window = window.effects(tauri::utils::config::WindowEffectsConfig {
-        // The flyout material Windows uses for its own tray popups.
-        effects: vec![tauri::window::Effect::Acrylic],
-        state: None,
-        radius: None,
-        color: None,
-    });
+        .shadow(false);
     let window = window.build()?;
-    #[cfg(windows)]
-    {
-        // Rounded like the system's own tray flyouts (Windows 11); borderless windows are square otherwise.
-        let w = window.clone();
-        let _ = app.run_on_main_thread(move || {
-            if let Ok(hwnd) = w.hwnd() {
-                crate::support::win32::round_corners(hwnd.0);
-            }
-        });
-    }
     #[cfg(target_os = "linux")]
     {
         let w = window.clone();
@@ -372,15 +354,18 @@ fn place(window: &WebviewWindow, anchor: Anchor) {
         return;
     };
     let area = monitor.work_area();
+    // The window is the panel plus the transparent inset around it: the panel keeps GAP from the edges.
+    let inset = (INSET * monitor.scale_factor()).round() as i32;
     let size = window.outer_size().unwrap_or_default();
     let (w, h) = (size.width as i32, size.height as i32);
     let (left, top) = (area.position.x, area.position.y);
     let (right, bottom) = (left + area.size.width as i32, top + area.size.height as i32);
-    let px = (cx - w / 2).clamp(left + GAP, (right - w - GAP).max(left + GAP));
+    let (lo, hi) = (left + GAP - inset, right - w - GAP + inset);
+    let px = (cx - w / 2).clamp(lo, hi.max(lo));
     let py = if cy > top + (bottom - top) / 2 {
-        bottom - h - GAP // taskbar at the bottom: above it
+        bottom - h - GAP + inset // taskbar at the bottom: above it
     } else {
-        top + GAP // taskbar at the top: below it
+        top + GAP - inset // taskbar at the top: below it
     };
     let _ = window.set_position(PhysicalPosition::new(px, py));
 }
