@@ -318,6 +318,16 @@ fn create(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         color: None,
     });
     let window = window.build()?;
+    #[cfg(windows)]
+    {
+        // Rounded like the system's own tray flyouts (Windows 11); borderless windows are square otherwise.
+        let w = window.clone();
+        let _ = app.run_on_main_thread(move || {
+            if let Ok(hwnd) = w.hwnd() {
+                crate::support::win32::round_corners(hwnd.0);
+            }
+        });
+    }
     #[cfg(target_os = "linux")]
     {
         let w = window.clone();

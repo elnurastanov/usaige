@@ -171,7 +171,8 @@ Data model:
     stable blur protocol (`org_kde_kwin_blur`; e.g. KWin, niri) the panel is 80 %
     opaque over a blur of what is behind it, requested over GTK's own Wayland connection each time the window
     maps; elsewhere (GNOME, X11) it is opaque. Windows: light/dark from the system and the Acrylic material Windows
-    uses for its own tray flyouts, with the system's frame, corners and shadow. (`ext-background-effect-v1` is
+    uses for its own tray flyouts, with the system's frame and shadow and (Windows 11) rounded corners, asked for
+    explicitly (`DWMWA_WINDOW_CORNER_PREFERENCE`): a borderless window is square otherwise. (`ext-background-effect-v1` is
     still a staging protocol, so it isn't used yet.)
   - Right click: menu with **Open Usaige**, then **Quit Usaige** (like macOS, §3.2). **GNOME only**
     (`XDG_CURRENT_DESKTOP` lists `GNOME`, e.g. `ubuntu:GNOME`), the menu also lists every connected provider —
