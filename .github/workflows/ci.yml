@@ -46,6 +46,9 @@ jobs:
           desktop=$(either "$core" "$(changed '^apps/windows-linux/')")
           apps=$(either "$macos" "$desktop")
           printf 'core=%s\nmacos=%s\ndesktop=%s\napps=%s\n' "$core" "$macos" "$desktop" "$apps" | tee -a "$GITHUB_OUTPUT"
+      # Every app (macOS, Windows, Linux) has the same version: scripts/version.sh sets them all.
+      - name: Same version in every app
+        run: bash scripts/version.sh --check
 
   checks:
     needs: changes

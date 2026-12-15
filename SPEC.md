@@ -31,10 +31,13 @@ Non-goals (for now): team dashboards, historical analytics, cost optimisation ad
 
 Desktop first: Android and computer → phone sharing come after the desktop 1.0.
 
-Versioning: SemVer. Before 1.0 the MINOR number is the app release (0.1 = M1, 0.2 = M3, 0.3 = M4; the landing
-page has no app version), PATCH = fixes and small features within it. The app version lives in
-`apps/macos/project.yml` (`MARKETING_VERSION`) and `Cargo.toml` (`workspace.package.version`); keep them equal.
-A `vX.Y.Z` tag builds the release.
+Versioning: SemVer, with **one version for every app**: macOS, Windows and Linux always carry the same number, and
+every release ships all three (0.1.0 was macOS only, before the others existed). Before 1.0 the MINOR number is
+the milestone release (0.1 = M1, 0.2 = M3, 0.3 = M4; the landing page has no app version), PATCH = fixes and small
+features within it. `scripts/version.sh X.Y.Z` sets it everywhere: `Cargo.toml` (`workspace.package.version`,
+used by the core and the Windows/Linux app) and `Cargo.lock`, and `apps/macos/project.yml` (`MARKETING_VERSION`,
+and the build number `CURRENT_PROJECT_VERSION` = MAJOR × 10000 + MINOR × 100 + PATCH, so it only goes up). CI fails a
+pull request whose versions differ; a `vX.Y.Z` tag builds the release only when every app is at X.Y.Z.
 
 ## 3. User experience (macOS)
 

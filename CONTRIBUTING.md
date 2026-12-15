@@ -31,6 +31,8 @@ cargo audit                                                                     
   app builds, which are skipped when a check fails. Only the parts a pull request changes are checked and built (see
   SPEC §10). Releases build from version tags on `main`, without running
   the checks again.
+- Every app has the same version. Change it only with `scripts/version.sh X.Y.Z`, which sets it for macOS, Windows,
+  Linux and the core at once; CI fails when they differ.
 - Sign off your commits (`git commit -s`) to certify the
   [Developer Certificate of Origin](https://developercertificate.org/): you wrote the change or have the right to
   submit it under the project's license.
