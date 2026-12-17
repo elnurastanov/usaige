@@ -63,7 +63,7 @@ sha256_of() {
 # Downloads a release file and its .sha256 into $tmp and checks it.
 download() {
   local name="$1" base="https://github.com/$REPO/releases/download/$tag"
-  say "Downloading $name…"
+  say "Downloading ${name}…"
   if ! fetch -o "$tmp/$name" "$base/$name"; then
     fail "Release $tag has no $name. Builds for this system may not be released yet: https://github.com/$REPO/releases"
   fi
