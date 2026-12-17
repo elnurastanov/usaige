@@ -11,16 +11,61 @@ const HELP = {
     connect: "Sign in to Cursor in your browser. Usaige gets its own API key, shown in your Cursor dashboard.",
     disconnect: "Forget Usaige's Cursor key on this computer. Delete it in the Cursor dashboard to revoke it now.",
   },
+  codex: {
+    connect: "Read ChatGPT plan limits from your Codex CLI. If Codex isn't signed in, its own sign-in opens in your browser.",
+    disconnect: "Stop showing Codex usage. Codex stays signed in.",
+  },
+  gemini: {
+    connect: "Read Google AI plan quotas from your Antigravity CLI (agy), signed in with Google.",
+    disconnect: "Stop showing Gemini usage. Antigravity CLI stays signed in.",
+  },
+  copilot: { connect: "Paste a GitHub fine-grained token with the \"Plan\" (read) permission." },
+  openrouter: { connect: "Paste an OpenRouter API key." },
+  claude_api: { connect: "Paste an Anthropic Admin key." },
+  openai_api: { connect: "Paste an OpenAI Admin key." },
+};
+
+const BUDGET_HINT = "Needed for the ring and for 80% / 95% alerts. Without it you see dollars spent only.";
+
+/** The key dialog's text per provider, and the one host the key is sent to. */
+const KEYS = {
+  claude_api: {
+    title: "Connect Claude API",
+    intro: "Paste an Admin key from Claude Console to see your API spend. Only an organization admin can create one.",
+    field: "Admin key", placeholder: "sk-ant-admin01-…", host: "api.anthropic.com",
+    budgetTitle: "Monthly budget", budgetHint: BUDGET_HINT, budgetDefault: "",
+  },
+  openai_api: {
+    title: "Connect OpenAI API",
+    intro: "Paste an Admin key from your OpenAI organization settings to see your API spend. Only an organization owner can create one.",
+    field: "Admin key", placeholder: "sk-admin-…", host: "api.openai.com",
+    budgetTitle: "Monthly budget", budgetHint: BUDGET_HINT, budgetDefault: "",
+  },
+  openrouter: {
+    title: "Connect OpenRouter",
+    intro: "Paste an OpenRouter API key. Its own credit limit, set on OpenRouter, becomes the meter. A free key works too.",
+    field: "API key", placeholder: "sk-or-v1-…", host: "openrouter.ai",
+  },
+  copilot: {
+    title: "Connect Copilot",
+    intro: "Paste a GitHub fine-grained personal access token with the account permission \"Plan\" (read-only). Usaige reads this month's AI credits with it.",
+    field: "Fine-grained token", placeholder: "github_pat_…", host: "api.github.com",
+    budgetTitle: "Monthly AI credits included", budgetRequired: true,
+    budgetHint: "Pro $15 · Pro+ $70 · Max $200 (1 AI credit = 1¢). GitHub's API doesn't report it.", budgetDefault: "15",
+  },
 };
 
 let state = null;
 
 // MARK: - Views
 
-function ring(meter) {
+function ring(meter, provider) {
   const r = 31;
   const circumference = 2 * Math.PI * r;
   const value = meter.usedPercent;
+  const text = showsAmount(meter, provider) && meter.unit === "cents"
+    ? shortDollars(meter.used)
+    : value == null ? "–" : percent(value);
   const fill = svg("0 0 72 72",
     ["circle", { class: "ring-track", cx: 36, cy: 36, r, "stroke-width": 7 }],
     ["circle", {
@@ -29,9 +74,10 @@ function ring(meter) {
       "stroke-dashoffset": `${circumference * (1 - Math.min(Math.max(value ?? 0, 0), 100) / 100)}`,
       opacity: value == null ? 0 : 1,
     }]);
-  return h("div", { class: `ring ${level(value)}`, role: "img", "aria-label": `${meter.label}: ${value == null ? "no data" : percent(value)}` },
+  const plain = value == null && showsAmount(meter, provider);
+  return h("div", { class: `ring ${plain ? "plain" : level(value)} ${text.length > 5 ? "small" : ""}`, role: "img", "aria-label": `${meter.label}: ${text}` },
     fill,
-    h("span", { class: "ring-value", "aria-hidden": "true" }, value == null ? "–" : percent(value)));
+    h("span", { class: "ring-value", "aria-hidden": "true" }, text));
 }
 
 function actions(p) {
@@ -45,12 +91,56 @@ function actions(p) {
     return h("div", { class: "actions" },
       p.busy ? h("span", { class: "spinner", "aria-label": "Refreshing" }) : null,
       h("button", {
-        type: "button", class: "danger", title: HELP[p.id].disconnect,
+        type: "button", class: "danger",
+        title: HELP[p.id].disconnect ?? `Forget the key on this computer. It stays valid until you delete it at ${p.name}.`,
         onclick: () => invoke("disconnect", { id: p.id }),
       }, "Disconnect"));
   }
   return h("div", { class: "actions" },
-    h("button", { type: "button", title: HELP[p.id].connect, onclick: () => invoke("connect", { id: p.id }) }, "Connect"));
+    h("button", {
+      type: "button", title: HELP[p.id].connect,
+      onclick: () => (p.usesKey ? keyDialog(p) : invoke("connect", { id: p.id })),
+    }, "Connect"));
+}
+
+/** This provider's own alerts switch; greyed out while usage alerts are off for all providers. */
+function alertSwitch(p) {
+  const input = h("input", {
+    type: "checkbox", role: "switch", checked: p.alerts, disabled: !state.alertsEnabled,
+    "aria-label": `Alerts for ${p.name}`,
+    onchange: (e) => invoke("set_provider_alerts", { id: p.id, on: e.target.checked }),
+  });
+  return h("label", {
+    class: `mini-switch ${state.alertsEnabled ? "" : "off"}`,
+    title: state.alertsEnabled
+      ? `80% and 95% alerts for ${p.name}.`
+      : "Usage alerts are off for all providers. Turn them on above.",
+  }, icons.bell(), h("span", {}, "Alerts"), input);
+}
+
+function alertNote(p) {
+  const last = p.lastAlert;
+  if (!last) return null;
+  const text = last.level >= 95
+    ? `95% alert sent at ${clock(last.at)}.`
+    : `80% alert sent at ${clock(last.at)}. Next alert at 95%.`;
+  return h("div", { class: `alert-note ${last.level >= 95 ? "high" : ""}`, role: "status" }, icons.bell(), h("span", {}, text));
+}
+
+function budgetLine(p, primary) {
+  if (!p.hasBudget || !p.connected) return null;
+  const lag = p.id === "copilot" ? "" : " Data runs a few minutes behind.";
+  let text;
+  if (primary?.limit == null) {
+    text = p.id === "copilot"
+      ? "Set your plan's monthly AI credits to see the share used and get alerts."
+      : `No budget: dollars spent only, no alerts.${lag}`;
+  } else {
+    text = p.id === "copilot" ? "Allowance is yours, set in Usaige. 1 AI credit = 1¢." : `Budget is yours, set in Usaige.${lag}`;
+  }
+  return h("div", { class: "budget-line" },
+    h("span", { class: "muted" }, text),
+    h("button", { type: "button", class: "small", onclick: () => budgetDialog(p) }, "Edit budget"));
 }
 
 function card(p) {
@@ -72,10 +162,11 @@ function card(p) {
       onclick: () => invoke("set_favorite", { id: p.id }),
     }, icons.star()) : null,
     h("span", { class: "spacer" }),
-    collapsed && primary.usedPercent != null
+    collapsed
       ? h("span", { class: `collapsed-percent ${level(primary.usedPercent)}`, title: `${primary.label} — expand for details.` },
-        percent(primary.usedPercent))
+        meterValue(primary, p.id))
       : null,
+    p.connected ? alertSwitch(p) : null,
     actions(p),
     hasMeters ? h("button", {
       type: "button",
@@ -90,31 +181,157 @@ function card(p) {
 
   let details = null;
   if (!collapsed && hasMeters) {
-    const amountLine = primary.used != null && primary.limit != null && primary.unit !== "percent"
-      ? h("span", { class: "muted" }, `${amount(primary.used, primary.unit)} of ${amount(primary.limit, primary.unit)}`)
+    const amountLine = primary.used != null && primary.unit !== "percent"
+      ? h("span", { class: "muted" }, primary.limit != null
+        ? `${amount(primary.used, primary.unit)} of ${amount(primary.limit, primary.unit)}`
+        : `${amount(primary.used, primary.unit)} ${primary.unit === "cents" ? "spent" : "used"}`)
       : null;
     const others = usage.meters.filter((m) => m.id !== primary.id);
-    details = h("div", { class: "details" },
-      h("div", { class: "primary" },
-        ring(primary),
-        h("div", { class: "primary-text" },
-          h("span", { class: "primary-label" }, primary.label),
-          amountLine,
-          primary.resetsAt != null ? h("span", { class: "muted" }, `resets in ${countdown(primary.resetsAt)}`) : null)),
-      others.length ? h("div", { class: "meters" }, others.map(meterRow)) : null);
+    details = [
+      h("div", { class: "details" },
+        h("div", { class: "primary" },
+          ring(primary, p.id),
+          h("div", { class: "primary-text" },
+            h("span", { class: "primary-label" }, primary.label),
+            amountLine,
+            primary.resetsAt != null ? h("span", { class: "muted" }, `resets in ${countdown(primary.resetsAt)}`) : null)),
+        others.length ? h("div", { class: "meters" }, others.map((m) => meterRow(m, p.id))) : null),
+      alertNote(p),
+      budgetLine(p, primary),
+    ];
   }
 
-  return h("article", { class: `card ${p.id}`, "aria-label": p.name }, head, error, details);
+  return h("article", { class: `card ${p.id}`, id: `card-${p.id}`, "aria-label": p.name }, head, error, details);
 }
+
+// MARK: - Dialogs (a pasted key, a budget)
+
+function dollarsToCents(text) {
+  const value = parseFloat(String(text).replace(",", ".").replace(/[$\s]/g, ""));
+  return Number.isFinite(value) && value > 0 ? Math.round(value * 100) : null;
+}
+
+function centsToDollars(cents) {
+  return cents == null ? "" : String(Math.round(cents) / 100);
+}
+
+/** A modal dialog; `build(close)` returns its content. Escape and Cancel close it. */
+function openDialog(label, build) {
+  const dialog = h("dialog", { class: "dialog", "aria-label": label });
+  const close = () => {
+    dialog.close();
+    dialog.remove();
+  };
+  dialog.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    close();
+  });
+  dialog.append(build(close));
+  document.body.append(dialog);
+  dialog.showModal();
+  return dialog;
+}
+
+function keyDialog(p) {
+  const copy = KEYS[p.id];
+  const store = state.platform === "windows" ? "Windows Credential Manager" : "your keyring";
+  openDialog(copy.title, (close) => {
+    const key = h("input", { type: "password", id: "key", placeholder: copy.placeholder, autocomplete: "off", spellcheck: "false", required: true });
+    const budget = copy.budgetTitle
+      ? h("input", { type: "text", id: "budget", inputmode: "decimal", placeholder: "100", value: centsToDollars(p.budget) || copy.budgetDefault })
+      : null;
+    const error = h("div", { class: "error", role: "alert", hidden: true });
+    const submit = h("button", { type: "submit", class: "primary-button" }, "Connect");
+    const form = h("form", {
+      class: "dialog-body",
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (!key.value.trim()) return key.focus();
+        submit.disabled = true;
+        submit.textContent = "Checking…";
+        error.hidden = true;
+        try {
+          await invoke("connect_key", { id: p.id, key: key.value, budgetCents: budget ? dollarsToCents(budget.value) : null });
+          close();
+        } catch (message) {
+          error.replaceChildren(icons.warning(), h("span", {}, String(message)));
+          error.hidden = false;
+          submit.disabled = false;
+          submit.textContent = "Connect";
+        }
+      },
+    },
+    h("div", { class: "dialog-title" }, h("div", { class: `logo ${p.id}` }, icons.logo(p.id)), h("h2", {}, copy.title)),
+    h("p", { class: "muted" }, copy.intro),
+    h("label", { class: "field", for: "key" }, copy.field),
+    key,
+    h("span", { class: "muted" }, `Kept in ${store} on this computer and sent only to ${copy.host}.`),
+    budget ? [
+      h("label", { class: "field", for: "budget" }, copy.budgetTitle, copy.budgetRequired ? null : h("span", { class: "muted" }, " (optional)")),
+      h("div", { class: "money" }, h("span", { class: "muted" }, "$"), budget),
+      h("span", { class: "muted" }, copy.budgetHint),
+    ] : null,
+    error,
+    h("div", { class: "dialog-buttons" },
+      h("button", { type: "button", onclick: close }, "Cancel"),
+      submit));
+    setTimeout(() => key.focus(), 0);
+    return form;
+  });
+}
+
+function budgetDialog(p) {
+  const copy = KEYS[p.id];
+  openDialog(copy.budgetTitle, (close) => {
+    const budget = h("input", { type: "text", id: "budget", inputmode: "decimal", placeholder: "none", value: centsToDollars(p.budget) });
+    const form = h("form", {
+      class: "dialog-body",
+      onsubmit: (e) => {
+        e.preventDefault();
+        invoke("set_budget", { id: p.id, cents: dollarsToCents(budget.value) });
+        close();
+      },
+    },
+    h("h2", {}, copy.budgetTitle),
+    h("div", { class: "money" }, h("span", { class: "muted" }, "$"), budget),
+    h("span", { class: "muted" }, copy.budgetHint),
+    h("div", { class: "dialog-buttons" },
+      h("button", { type: "button", onclick: close }, "Cancel"),
+      h("button", { type: "submit", class: "primary-button" }, "Save")));
+    setTimeout(() => budget.select(), 0);
+    return form;
+  });
+}
+
+// MARK: - Render
 
 function render() {
   if (!state) return;
   const list = document.getElementById("providers");
   const scroll = list.scrollTop;
-  list.replaceChildren(...state.providers.map(card));
+  const plans = state.providers.filter((p) => !p.payAsYouGo);
+  const spend = state.providers.filter((p) => p.payAsYouGo);
+  list.replaceChildren(
+    h("h2", { class: "section-title" }, "Subscriptions"),
+    ...plans.map(card),
+    h("h2", { class: "section-title" }, "Pay-as-you-go"),
+    ...spend.map(card));
   list.scrollTop = scroll;
 
+  if (state.focus) {
+    document.getElementById(`card-${state.focus}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    invoke("take_focus");
+    state.focus = null;
+  }
+
+  document.getElementById("tagline").textContent = state.demo
+    ? "Demo: sample data, nothing is fetched."
+    : "Your AI limits and spend in one place.";
   document.getElementById("show-in-tray").checked = state.showInTray;
+  document.getElementById("alerts-enabled").checked = state.alertsEnabled;
+  const sound = document.getElementById("alert-sound");
+  sound.checked = state.alertSound;
+  sound.disabled = !state.alertsEnabled;
   document.getElementById("updated").textContent = lastUpdated(state);
 
   const refresh = document.getElementById("refresh");
@@ -126,6 +343,12 @@ function render() {
 
 document.getElementById("show-in-tray").addEventListener("change", (e) => {
   invoke("set_show_in_tray", { show: e.target.checked });
+});
+document.getElementById("alerts-enabled").addEventListener("change", (e) => {
+  invoke("set_alerts", { on: e.target.checked });
+});
+document.getElementById("alert-sound").addEventListener("change", (e) => {
+  invoke("set_alert_sound", { on: e.target.checked });
 });
 document.getElementById("refresh").addEventListener("click", () => invoke("refresh_all"));
 

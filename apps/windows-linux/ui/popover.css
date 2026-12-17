@@ -64,7 +64,48 @@ html.themed body { font-family: var(--theme-font), system-ui, sans-serif; }
 
 .section { --brand: var(--text); display: flex; flex-direction: column; gap: 8px; }
 .section.anthropic { --brand: var(--claude); }
-.section.cursor { --brand: var(--cursor); }
+.section.cursor, .section.codex, .section.openai_api,
+.row.cursor, .row.codex, .row.openai_api { --brand: var(--cursor); }
+.section.claude_api, .row.anthropic, .row.claude_api { --brand: var(--claude); }
+.section.copilot, .row.copilot { --brand: var(--copilot); }
+.section.gemini, .row.gemini { --brand: var(--gemini); }
+.section.openrouter, .row.openrouter { --brand: var(--openrouter); }
+.section-head .alert-sent { font-size: 12px; font-weight: 500; color: var(--amber); }
+.section-head .alert-sent.high { color: var(--red); }
+.section-head .star { width: 12px; height: 12px; color: var(--brand); }
+.section-head .star svg { width: 12px; height: 12px; fill: currentColor; }
+
+/* Everything but the favorite: one line each, the meter closest to its limit. Click opens the card. */
+.rows { display: flex; flex-direction: column; margin: 0 -14px; }
+.row {
+  --brand: var(--text);
+  --meter: var(--brand);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 14px;
+  border: none;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+.row:hover:not(:disabled) { background: var(--button); }
+.row .logo-small { width: 14px; height: 14px; color: var(--brand); display: grid; place-items: center; flex: none; }
+.row .logo-small svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
+.row-name { width: 92px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
+.row-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-name small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row .bar { flex: 1; height: 5px; }
+.row .bar.empty { visibility: hidden; }
+.row-value { min-width: 62px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--meter); white-space: nowrap; }
+.row.plain .row-value { color: var(--text); }
+.row.warn { --meter: var(--amber); }
+.row.high { --meter: var(--red); }
+.row-attention { flex: 1; color: var(--warning); font-size: 12px; }
+
+.pop-scroll { overflow-y: auto; max-height: var(--max-list, 430px); }
 .section-head { display: flex; align-items: center; gap: 6px; }
 .section-head .logo-small { width: 14px; height: 14px; color: var(--brand); display: grid; place-items: center; }
 .section-head .logo-small svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
@@ -95,3 +136,5 @@ html.themed body { font-family: var(--theme-font), system-ui, sans-serif; }
   color: var(--muted);
   font-size: 12px;
 }
+.row-attention-icon { color: var(--warning); display: grid; place-items: center; }
+.row-attention-icon svg { width: 13px; height: 13px; }

@@ -3,7 +3,11 @@
 //! Rules (SPEC §5): Usaige never signs in as another app and never reads other apps' credentials.
 
 mod claude;
+mod cli;
+mod codex;
 mod cursor;
+mod gemini;
+pub mod keys;
 
 use tauri::AppHandle;
 use usaige_core::{CoreError, UsageSnapshot};
@@ -48,34 +52,50 @@ impl From<CoreError> for ProviderError {
     }
 }
 
-/// Connects the provider (may open the browser) and returns when it is ready to read usage.
+/// Connects the provider (may open the browser) and returns when it is ready to read usage. Providers with a
+/// pasted key connect through [`keys::connect`] instead.
 pub async fn sign_in(id: ProviderId, app: &AppHandle) -> Result<(), ProviderError> {
     match id {
         ProviderId::Anthropic => claude::sign_in().await,
         ProviderId::Cursor => cursor::sign_in(app).await,
+        ProviderId::Codex => codex::sign_in().await,
+        ProviderId::Gemini => gemini::sign_in().await,
+        _ => Err(ProviderError::new(format!(
+            "Paste a key to connect {}.",
+            id.display_name()
+        ))),
     }
 }
 
-pub async fn fetch(id: ProviderId) -> Result<UsageSnapshot, ProviderError> {
+/// `budget_cents`: the user's monthly budget (Claude API, OpenAI API, Copilot's allowance).
+pub async fn fetch(
+    id: ProviderId,
+    budget_cents: Option<f64>,
+) -> Result<UsageSnapshot, ProviderError> {
     match id {
         ProviderId::Anthropic => claude::fetch().await,
         ProviderId::Cursor => cursor::fetch().await,
+        ProviderId::Codex => codex::fetch().await,
+        ProviderId::Gemini => gemini::fetch().await,
+        _ => keys::fetch(id, budget_cents).await,
     }
 }
 
 /// Forgets what Usaige stored for this provider. The provider account itself is untouched.
 pub async fn sign_out(id: ProviderId) {
     match id {
-        // Nothing to forget: Usaige stores no Claude credentials. Claude Code stays signed in.
-        ProviderId::Anthropic => {}
+        // Nothing to forget: Usaige stores no credentials for these. Their CLIs stay signed in.
+        ProviderId::Anthropic | ProviderId::Codex | ProviderId::Gemini => {}
         ProviderId::Cursor => cursor::sign_out().await,
+        _ => keys::sign_out(id).await,
     }
 }
 
-/// Whether what Usaige stored for the provider is still there (Cursor's key).
+/// Whether what Usaige stored for the provider is still there (Cursor's key, a pasted key).
 pub async fn has_credentials(id: ProviderId) -> bool {
     match id {
-        ProviderId::Anthropic => true,
+        ProviderId::Anthropic | ProviderId::Codex | ProviderId::Gemini => true,
         ProviderId::Cursor => cursor::has_key().await,
+        _ => keys::has_key(id).await,
     }
 }

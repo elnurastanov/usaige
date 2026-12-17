@@ -13,7 +13,7 @@
     <img class="app-icon" src="icons/usaige.svg" alt="" width="44" height="44">
     <div>
       <h1 class="brand">Us<span>ai</span>ge</h1>
-      <p class="tagline">Your AI subscription limits in one place.</p>
+      <p class="tagline" id="tagline">Your AI limits and spend in one place.</p>
     </div>
   </header>
 
@@ -26,7 +26,24 @@
       </span>
       <input type="checkbox" role="switch" id="show-in-tray" aria-labelledby="tray-title">
     </label>
-    <h2 class="section-title">Providers</h2>
+    <div class="setting-group">
+      <label class="setting">
+        <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>
+        <span class="setting-text">
+          <span id="alerts-title">Usage alerts</span>
+          <small>All providers. Each card also has its own Alerts switch</small>
+        </span>
+        <input type="checkbox" role="switch" id="alerts-enabled" aria-labelledby="alerts-title">
+      </label>
+      <label class="setting">
+        <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+        <span class="setting-text">
+          <span id="sound-title">Sound at 95%</span>
+          <small>The 80% alert is always silent</small>
+        </span>
+        <input type="checkbox" role="switch" id="alert-sound" aria-labelledby="sound-title">
+      </label>
+    </div>
   </section>
 
   <main id="providers" class="providers" aria-live="polite"></main>

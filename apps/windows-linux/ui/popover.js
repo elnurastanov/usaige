@@ -1,25 +1,53 @@
-// The tray popover: usage grouped by provider, favorite first (like the macOS menu bar popover).
+// The tray popover (like the macOS menu bar popover, SPEC §3.2): the favorite with all its meters, then one line
+// per other connected provider showing the meter closest to its limit; a click on a line opens its card.
 // Helpers and shared views: common.js. Escape or a click elsewhere closes it.
 "use strict";
 
 let state = null;
 let lastHeight = 0;
+/** The tallest the panel may be (from the app: 520 px, or 70 % of a small screen). */
+let maxHeight = 520;
 
 function section(p) {
   const usage = p.usage;
+  const alert = p.lastAlert;
   const head = h("div", { class: "section-head" },
     h("span", { class: "logo-small" }, icons.logo(p.id)),
     h("strong", { class: "name" }, p.name),
     usage?.plan ? h("span", { class: "plan-grey" }, usage.plan) : null,
+    h("span", { class: "star", title: "Your favorite" }, icons.star()),
     h("span", { class: "spacer" }),
+    alert ? h("span", { class: `alert-sent ${alert.level >= 95 ? "high" : ""}` }, `${alert.level}% alert sent`) : null,
     p.busy && !usage ? h("span", { class: "spinner", "aria-label": "Loading" }) : null);
   const body = [];
   if (usage) {
-    body.push(...usage.meters.map(meterRow));
+    body.push(...usage.meters.map((m) => meterRow(m, p.id)));
     if (!usage.meters.length) body.push(h("span", { class: "muted" }, "No limits reported for this plan."));
   }
   if (p.error) body.push(h("div", { class: "error", role: "status" }, icons.warning(), h("span", {}, p.error)));
   return h("section", { class: `section ${p.id}`, "aria-label": p.name }, head, body);
+}
+
+function row(p) {
+  const usage = p.usage;
+  const meter = usage ? closestToLimit(usage) : null;
+  const usual = meter == null || meter.id === primaryMeter(usage)?.id;
+  const plain = meter != null && meter.usedPercent == null && showsAmount(meter, p.id);
+  const bar = h("div", { class: `bar ${meter?.usedPercent == null ? "empty" : ""}` }, h("div", { class: "bar-fill" }));
+  if (meter?.usedPercent != null) bar.firstChild.style.width = `${Math.min(Math.max(meter.usedPercent, 0), 100)}%`;
+  const needsAttention = p.error != null && meter == null;
+  return h("button", {
+    type: "button",
+    class: `row ${p.id} ${plain ? "plain" : level(meter?.usedPercent)}`,
+    title: p.error ?? `Open ${p.name} in Usaige`,
+    onclick: () => invoke("open_window", { provider: p.id }),
+  },
+  h("span", { class: "logo-small" }, icons.logo(p.id)),
+  h("span", { class: "row-name" }, h("span", {}, p.name), usual ? null : h("small", {}, meter.label)),
+  needsAttention
+    ? h("span", { class: "row-attention" }, "Needs attention")
+    : [bar, h("span", { class: "row-value" }, meter ? meterValue(meter, p.id) : "–")],
+  p.error && !needsAttention ? h("span", { class: "row-attention-icon", "aria-label": p.error }, icons.warning()) : null);
 }
 
 function empty() {
@@ -32,8 +60,12 @@ function empty() {
 
 function render() {
   if (!state) return;
-  const connected = state.providers.filter((p) => p.connected).sort((a, b) => b.favorite - a.favorite);
-  document.getElementById("sections").replaceChildren(...(connected.length ? connected.map(section) : [empty()]));
+  const connected = state.providers.filter((p) => p.connected);
+  const favorite = connected.find((p) => p.favorite) ?? connected[0];
+  const others = connected.filter((p) => p !== favorite);
+  document.getElementById("sections").replaceChildren(...(connected.length
+    ? [section(favorite), others.length ? h("div", { class: "rows" }, others.map(row)) : null]
+    : [empty()]));
 
   const refresh = document.getElementById("refresh");
   refresh.disabled = state.refreshing || !connected.length;
@@ -41,17 +73,19 @@ function render() {
 
   const footer = document.getElementById("footer");
   footer.hidden = !connected.length || state.lastRefresh == null;
-  if (!footer.hidden) {
-    const time = new Date(state.lastRefresh * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-    footer.textContent = `Usage updated ${time}`;
-  }
+  if (!footer.hidden) footer.textContent = `Usage updated ${clock(state.lastRefresh)}`;
   fitHeight();
 }
 
 /** Asks the app to make the popover exactly as tall as its panel. */
 function fitHeight() {
   requestAnimationFrame(() => {
-    const height = Math.ceil(document.getElementById("panel").getBoundingClientRect().height);
+    // Header and footer stay; the list scrolls past the maximum.
+    const panel = document.getElementById("panel");
+    const scroll = document.getElementById("scroll");
+    const chrome = panel.getBoundingClientRect().height - scroll.getBoundingClientRect().height;
+    scroll.style.maxHeight = `${Math.max(120, maxHeight - chrome)}px`;
+    const height = Math.ceil(panel.getBoundingClientRect().height);
     if (height && height !== lastHeight) {
       lastHeight = height;
       invoke("resize_popover", { height });
@@ -69,6 +103,7 @@ async function applyStyle() {
   const root = document.documentElement;
   root.style.setProperty("--inset", `${style.inset}px`);
   root.style.setProperty("--panel-radius", `${style.radius}px`);
+  maxHeight = style.maxHeight ?? maxHeight;
   root.classList.toggle("blur", style.blur);
   const theme = style.theme;
   root.classList.toggle("themed", !!theme);

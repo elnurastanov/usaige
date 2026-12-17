@@ -2,7 +2,8 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum MeterUnit {
     Percent,
-    /// US cents (`used` / `limit` are cents).
+    /// US cents (`used` / `limit` are cents). Every provider Usaige reads reports money in US dollars; a spend
+    /// meter's currency is therefore always USD (parsers refuse other currencies instead of mixing them).
     Cents,
     Requests,
 }
@@ -58,6 +59,15 @@ pub struct HttpRequest {
 }
 
 impl HttpRequest {
+    pub(crate) fn get(url: impl Into<String>) -> Self {
+        HttpRequest {
+            method: "GET".into(),
+            url: url.into(),
+            headers: vec![accept_json()],
+            body: None,
+        }
+    }
+
     pub(crate) fn post_json(url: impl Into<String>, body: serde_json::Value) -> Self {
         HttpRequest {
             method: "POST".into(),
@@ -88,6 +98,19 @@ fn accept_json() -> HttpHeader {
     header("Accept", "application/json")
 }
 
+/// Percent-encodes a query value (RFC 3986 unreserved characters stay as they are).
+pub(crate) fn query_value(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for b in value.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// Plan names like `pro`, `max`, `free_trial` → `Pro`, `Max`, `Free trial`.
 pub(crate) fn pretty_plan(raw: &str) -> String {
     let words: Vec<String> = raw
@@ -111,5 +134,14 @@ mod tests {
         assert_eq!(pretty_plan("pro"), "Pro");
         assert_eq!(pretty_plan("free_trial"), "Free trial");
         assert_eq!(pretty_plan("ENTERPRISE"), "Enterprise");
+    }
+
+    #[test]
+    fn query_values_are_encoded() {
+        assert_eq!(query_value("page_MjAy=+/&x"), "page_MjAy%3D%2B%2F%26x");
+        assert_eq!(
+            query_value("2026-12-01T00:00:00Z"),
+            "2026-12-01T00%3A00%3A00Z"
+        );
     }
 }

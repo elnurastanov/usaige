@@ -10,9 +10,13 @@ use std::time::Duration;
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter};
 
-use crate::model::{now_unix, ProviderId, ProviderState, StoredUsage, View};
-use crate::providers;
-use crate::support::store::{self, Settings, UsageFile};
+use usaige_core::alerts::{check_alerts, AlertMark};
+use usaige_core::{MeterUnit, UsageSnapshot};
+
+use crate::model::{now_unix, LastAlert, ProviderId, ProviderState, StoredUsage, View};
+use crate::providers::{self, keys, ProviderError};
+use crate::support::notify;
+use crate::support::store::{self, AlertsFile, Settings, StoredMark, UsageFile};
 use crate::tray;
 
 /// Refresh every 5 minutes; limits move slowly and providers rate-limit.
@@ -34,6 +38,12 @@ struct Inner {
     settings: Settings,
     last_refresh: Option<i64>,
     refreshing: bool,
+    /// Started with `--demo` (or `USAIGE_DEMO=1`): sample data from the core, nothing fetched, nothing saved.
+    demo: bool,
+    /// The card the window scrolls to next (a clicked popover row or alert).
+    focus: Option<ProviderId>,
+    /// Which alerts fired in each meter's current window.
+    marks: Vec<StoredMark>,
 }
 
 pub struct Model {
@@ -44,13 +54,17 @@ pub struct Model {
 
 impl Model {
     /// Loads the last state from disk. Cursor also needs Usaige's key in the secret store (checked in `start`).
-    pub fn new(app: AppHandle) -> Arc<Self> {
+    pub fn new(app: AppHandle, demo: bool) -> Arc<Self> {
         let settings = store::load_settings();
-        let saved = store::load_usage();
+        let saved = if demo {
+            UsageFile::default()
+        } else {
+            store::load_usage()
+        };
         let providers = ProviderId::ALL
             .iter()
             .map(|&id| {
-                let connected = settings.connected.get(&id).copied().unwrap_or(false);
+                let connected = demo || settings.connected.get(&id).copied().unwrap_or(false);
                 let usage = saved
                     .providers
                     .iter()
@@ -75,6 +89,14 @@ impl Model {
                 settings,
                 last_refresh: saved.updated_at,
                 refreshing: false,
+                demo,
+                focus: None,
+                // The demo starts with no alerts sent, so its sample meters fire real notifications once.
+                marks: if demo {
+                    Vec::new()
+                } else {
+                    store::load_alerts().marks
+                },
             }),
             sign_ins: Mutex::new(HashMap::new()),
         })
@@ -85,7 +107,8 @@ impl Model {
     pub fn start(self: &Arc<Self>) {
         let me = self.clone();
         tauri::async_runtime::spawn(async move {
-            for id in ProviderId::ALL {
+            let demo = me.lock().demo;
+            for id in ProviderId::ALL.into_iter().filter(|_| !demo) {
                 let connected = me.lock().providers[&id].connected;
                 if connected && !providers::has_credentials(id).await {
                     me.set_connected(id, false);
@@ -109,6 +132,7 @@ impl Model {
     pub fn view(&self) -> View {
         let inner = self.lock();
         let favorite = favorite_of(&inner);
+        let last_alerts = last_alerts(&inner.marks);
         View {
             providers: ProviderId::ALL
                 .iter()
@@ -124,12 +148,27 @@ impl Model {
                         error: p.error.clone(),
                         favorite: favorite == Some(id),
                         collapsed: inner.settings.collapsed.get(&id).copied().unwrap_or(false),
+                        pay_as_you_go: id.is_pay_as_you_go(),
+                        uses_key: id.uses_pasted_key(),
+                        has_budget: id.has_budget(),
+                        budget: inner.settings.budgets.get(&id).copied(),
+                        alerts: inner
+                            .settings
+                            .provider_alerts
+                            .get(&id)
+                            .copied()
+                            .unwrap_or(true),
+                        last_alert: last_alerts.get(&id).copied(),
                     }
                 })
                 .collect(),
             last_refresh: inner.last_refresh,
             refreshing: inner.refreshing,
             show_in_tray: inner.settings.show_in_tray,
+            alerts_enabled: inner.settings.alerts_enabled,
+            alert_sound: inner.settings.alert_sound,
+            demo: inner.demo,
+            focus: inner.focus,
             version: env!("CARGO_PKG_VERSION"),
             platform: if cfg!(windows) { "windows" } else { "linux" },
         }
@@ -149,9 +188,17 @@ impl Model {
         });
         self.notify();
         let me = self.clone();
+        let demo = self.lock().demo;
         // Registered before the task can finish: it removes itself under the same lock.
         let task = tauri::async_runtime::spawn(async move {
-            let result = tokio::time::timeout(SIGN_IN_TIMEOUT, providers::sign_in(id, &me.app))
+            let sign_in = async {
+                if demo {
+                    Ok(())
+                } else {
+                    providers::sign_in(id, &me.app).await
+                }
+            };
+            let result = tokio::time::timeout(SIGN_IN_TIMEOUT, sign_in)
                 .await
                 .unwrap_or_else(|_| {
                     Err(providers::ProviderError::new(
@@ -182,6 +229,90 @@ impl Model {
         sign_ins.insert(id, task);
     }
 
+    /// Connects a provider with a key the user pasted: checks it by reading usage, then keeps it. `budget_cents`
+    /// (optional) is saved with it. Returns the problem to show next to the key field.
+    pub async fn connect_key(
+        self: &Arc<Self>,
+        id: ProviderId,
+        key: String,
+        budget_cents: Option<f64>,
+    ) -> Result<(), String> {
+        if !id.uses_pasted_key() {
+            return Err(format!("{} doesn't use a key.", id.display_name()));
+        }
+        if let Some(budget) = budget_cents {
+            self.lock().settings.budgets.insert(id, budget);
+        }
+        let budget = self.budget(id);
+        self.update(id, |p| p.busy = true);
+        self.notify();
+        let result = if self.lock().demo {
+            Ok(demo_snapshot(id, budget))
+        } else {
+            keys::connect(id, &key, budget).await.map_err(|e| e.message)
+        };
+        match result {
+            Ok(snapshot) => {
+                self.save_settings();
+                self.set_connected(id, true);
+                self.apply(id, Ok(snapshot)).await;
+                self.persist();
+                self.notify();
+                Ok(())
+            }
+            Err(message) => {
+                self.update(id, |p| p.busy = false);
+                self.notify();
+                Err(message)
+            }
+        }
+    }
+
+    /// The user's monthly budget in cents; `None` removes it. Re-reads the provider so the meter shows it.
+    pub async fn set_budget(self: &Arc<Self>, id: ProviderId, cents: Option<f64>) {
+        {
+            let mut inner = self.lock();
+            match cents.filter(|c| *c > 0.0) {
+                Some(c) => inner.settings.budgets.insert(id, c),
+                None => inner.settings.budgets.remove(&id),
+            };
+        }
+        self.save_settings();
+        self.notify();
+        if self.lock().providers[&id].connected {
+            self.refresh(id).await;
+            self.persist();
+        }
+    }
+
+    pub fn set_alerts(&self, on: bool) {
+        self.lock().settings.alerts_enabled = on;
+        self.save_settings();
+        self.notify();
+    }
+
+    pub fn set_alert_sound(&self, on: bool) {
+        self.lock().settings.alert_sound = on;
+        self.save_settings();
+        self.notify();
+    }
+
+    pub fn set_provider_alerts(&self, id: ProviderId, on: bool) {
+        self.lock().settings.provider_alerts.insert(id, on);
+        self.save_settings();
+        self.notify();
+    }
+
+    /// The window scrolls to this provider's card (once: the window clears it with `take_focus`).
+    pub fn focus(&self, id: ProviderId) {
+        self.lock().focus = Some(id);
+        self.notify();
+    }
+
+    pub fn take_focus(&self) {
+        self.lock().focus = None;
+    }
+
     pub fn cancel_sign_in(&self, id: ProviderId) {
         if let Some(task) = self.sign_ins.lock().unwrap().remove(&id) {
             // Dropping the sign-in stops Claude Code's login and the Cursor polling.
@@ -194,7 +325,10 @@ impl Model {
     /// Forgets what Usaige stored for the provider. The provider account is untouched.
     pub async fn disconnect(self: &Arc<Self>, id: ProviderId) {
         self.cancel_sign_in(id);
-        providers::sign_out(id).await;
+        // The demo never touches real keys.
+        if !self.lock().demo {
+            providers::sign_out(id).await;
+        }
         self.set_connected(id, false);
         self.update(id, |p| {
             p.usage = None;
@@ -206,6 +340,7 @@ impl Model {
 
     pub fn set_favorite(&self, id: ProviderId) {
         self.lock().settings.favorite = Some(id);
+        // In the demo this is kept in memory only (`save_settings` skips the demo).
         self.save_settings();
         self.persist();
         self.notify();
@@ -261,12 +396,27 @@ impl Model {
     async fn refresh(self: &Arc<Self>, id: ProviderId) {
         self.update(id, |p| p.busy = true);
         self.notify();
-        match providers::fetch(id).await {
-            Ok(snapshot) => self.update(id, |p| {
-                p.busy = false;
-                p.error = None;
-                p.usage = Some(StoredUsage::from_snapshot(snapshot, id));
-            }),
+        let budget = self.budget(id);
+        let result = if self.lock().demo {
+            Ok(demo_snapshot(id, budget))
+        } else {
+            providers::fetch(id, budget).await
+        };
+        self.apply(id, result).await;
+        self.notify();
+    }
+
+    /// Shows a fresh reading (and its alerts) or the error.
+    async fn apply(self: &Arc<Self>, id: ProviderId, result: Result<UsageSnapshot, ProviderError>) {
+        match result {
+            Ok(snapshot) => {
+                self.check_alerts(id, &snapshot);
+                self.update(id, |p| {
+                    p.busy = false;
+                    p.error = None;
+                    p.usage = Some(StoredUsage::from_snapshot(snapshot, id));
+                })
+            }
             Err(e) => {
                 log::warn!("{id:?} refresh failed: {}", e.message);
                 if e.needs_sign_in {
@@ -289,7 +439,76 @@ impl Model {
                 }
             }
         }
-        self.notify();
+    }
+
+    /// Runs the core's alert check after every reading (also while alerts are off, so turning them on later
+    /// doesn't fire for an old crossing) and shows what it returns when both switches are on.
+    fn check_alerts(&self, id: ProviderId, snapshot: &UsageSnapshot) {
+        let now = now_unix();
+        let (alerts, show, demo) = {
+            let mut inner = self.lock();
+            let marks = inner
+                .marks
+                .iter()
+                .map(|m| AlertMark {
+                    key: m.key.clone(),
+                    level: m.level,
+                    window_end: m.window_end,
+                })
+                .collect();
+            let result = check_alerts(
+                id.display_name().into(),
+                snapshot.clone(),
+                marks,
+                inner.settings.alert_sound,
+                now,
+            );
+            let fired: Vec<String> = result
+                .alerts
+                .iter()
+                .map(|a| format!("{}/{}", a.provider, a.meter_id))
+                .collect();
+            let old = std::mem::take(&mut inner.marks);
+            inner.marks = result
+                .marks
+                .into_iter()
+                .map(|m| {
+                    let fired_at = if fired.contains(&m.key) {
+                        Some(now)
+                    } else {
+                        old.iter().find(|o| o.key == m.key).and_then(|o| o.fired_at)
+                    };
+                    StoredMark {
+                        key: m.key,
+                        level: m.level,
+                        window_end: m.window_end,
+                        fired_at,
+                    }
+                })
+                .collect();
+            let show = inner.settings.alerts_enabled
+                && inner
+                    .settings
+                    .provider_alerts
+                    .get(&id)
+                    .copied()
+                    .unwrap_or(true);
+            (result.alerts, show, inner.demo)
+        };
+        if !demo {
+            store::save_alerts(&AlertsFile {
+                marks: self.lock().marks.clone(),
+            });
+        }
+        if show {
+            for alert in &alerts {
+                notify::show(&self.app, alert, id);
+            }
+        }
+    }
+
+    fn budget(&self, id: ProviderId) -> Option<f64> {
+        self.lock().settings.budgets.get(&id).copied()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
@@ -305,7 +524,9 @@ impl Model {
     fn set_connected(&self, id: ProviderId, connected: bool) {
         {
             let mut inner = self.lock();
-            inner.settings.connected.insert(id, connected);
+            if !inner.demo {
+                inner.settings.connected.insert(id, connected);
+            }
             if let Some(p) = inner.providers.get_mut(&id) {
                 p.connected = connected;
             }
@@ -314,14 +535,23 @@ impl Model {
     }
 
     fn save_settings(&self) {
-        let settings = self.lock().settings.clone();
-        store::save_settings(&settings);
+        let (settings, demo) = {
+            let inner = self.lock();
+            (inner.settings.clone(), inner.demo)
+        };
+        // The demo changes nothing on disk (switches and budgets last until it quits).
+        if !demo {
+            store::save_settings(&settings);
+        }
     }
 
     /// Writes the last usage so the next launch can show it right away.
     fn persist(&self) {
         let file = {
             let inner = self.lock();
+            if inner.demo {
+                return;
+            }
             UsageFile {
                 updated_at: inner.last_refresh,
                 favorite: favorite_of(&inner),
@@ -359,4 +589,46 @@ fn favorite_of(inner: &Inner) -> Option<ProviderId> {
         .favorite
         .filter(connected)
         .or_else(|| ProviderId::ALL.into_iter().find(connected))
+}
+
+/// The highest alert per provider in its current window, and when it fired (shown on the card).
+fn last_alerts(marks: &[StoredMark]) -> HashMap<ProviderId, LastAlert> {
+    let mut latest: HashMap<ProviderId, LastAlert> = HashMap::new();
+    for m in marks.iter().filter(|m| m.level > 0) {
+        let (Some(at), Some(id)) = (
+            m.fired_at,
+            m.key.split('/').next().and_then(ProviderId::from_core),
+        ) else {
+            continue;
+        };
+        if latest.get(&id).is_some_and(|l| l.level >= m.level) {
+            continue;
+        }
+        latest.insert(id, LastAlert { level: m.level, at });
+    }
+    latest
+}
+
+/// The core's sample reading for the demo. A budget set in the demo applies like a real one.
+fn demo_snapshot(id: ProviderId, budget: Option<f64>) -> UsageSnapshot {
+    let mut s = usaige_core::demo::demo_snapshots()
+        .into_iter()
+        .find(|s| s.provider == id.as_str())
+        .unwrap_or_else(|| UsageSnapshot {
+            provider: id.as_str().into(),
+            plan: None,
+            account: None,
+            meters: Vec::new(),
+            fetched_at: now_unix(),
+        });
+    if id.has_budget() {
+        if let Some(m) = s.meters.iter_mut().find(|m| m.unit == MeterUnit::Cents) {
+            if let Some(used) = m.used {
+                let limit = budget.or(m.limit);
+                m.limit = limit;
+                m.used_percent = limit.map(|l| used / l * 100.0);
+            }
+        }
+    }
+    s
 }

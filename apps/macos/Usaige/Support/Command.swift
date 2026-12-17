@@ -1,6 +1,6 @@
 import Foundation
 
-/// Runs a command-line program (the user's Claude Code) and collects its output.
+/// Runs a command-line program (the user's Claude Code, Codex or Antigravity CLI) and collects its output.
 enum Command {
     struct Result {
         var exitCode: Int32
@@ -28,11 +28,13 @@ enum Command {
         input: String? = nil,
         workingDirectory: URL? = nil,
         environment: [String: String]? = nil,
+        includeErrors: Bool = false,
         timeout: TimeInterval,
         isDone: (@Sendable (String) -> Bool)? = nil
     ) async throws -> Result {
         let run = Running(executable: executable, arguments: arguments, input: input,
-                          workingDirectory: workingDirectory, environment: environment, isDone: isDone)
+                          workingDirectory: workingDirectory, environment: environment,
+                          includeErrors: includeErrors, isDone: isDone)
         return try await withTaskCancellationHandler {
             try await run.start(timeout: timeout)
         } onCancel: {
@@ -68,13 +70,14 @@ enum Command {
         private var stopError: Error?
 
         init(executable: URL, arguments: [String], input: String?, workingDirectory: URL?,
-             environment: [String: String]?, isDone: (@Sendable (String) -> Bool)?) {
+             environment: [String: String]?, includeErrors: Bool, isDone: (@Sendable (String) -> Bool)?) {
             process.executableURL = executable
             process.arguments = arguments
             process.currentDirectoryURL = workingDirectory
             process.environment = environment ?? Command.childEnvironment
             process.standardOutput = stdout
-            process.standardError = FileHandle.nullDevice
+            // Some programs print why they failed (not signed in, …) on stderr; callers that parse it ask for it.
+            process.standardError = includeErrors ? stdout : FileHandle.nullDevice
             self.input = input
             stdin = input == nil ? nil : Pipe()
             process.standardInput = stdin ?? FileHandle.nullDevice

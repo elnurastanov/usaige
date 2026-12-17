@@ -36,6 +36,48 @@ fn connect(id: ProviderId, model: ModelState) {
     model.connect(id);
 }
 
+/// Connects with a pasted key (Claude API, OpenAI API, OpenRouter, Copilot). Err: the text to show by the field.
+#[tauri::command]
+async fn connect_key(
+    id: ProviderId,
+    key: String,
+    budget_cents: Option<f64>,
+    model: ModelState<'_>,
+) -> Result<(), String> {
+    model
+        .inner()
+        .clone()
+        .connect_key(id, key, budget_cents)
+        .await
+}
+
+#[tauri::command]
+async fn set_budget(id: ProviderId, cents: Option<f64>, model: ModelState<'_>) -> Result<(), ()> {
+    model.inner().clone().set_budget(id, cents).await;
+    Ok(())
+}
+
+#[tauri::command]
+fn set_alerts(on: bool, model: ModelState) {
+    model.set_alerts(on);
+}
+
+#[tauri::command]
+fn set_alert_sound(on: bool, model: ModelState) {
+    model.set_alert_sound(on);
+}
+
+#[tauri::command]
+fn set_provider_alerts(id: ProviderId, on: bool, model: ModelState) {
+    model.set_provider_alerts(id, on);
+}
+
+/// The window scrolled to the card it was asked to show.
+#[tauri::command]
+fn take_focus(model: ModelState) {
+    model.take_focus();
+}
+
 #[tauri::command]
 fn cancel_sign_in(id: ProviderId, model: ModelState) {
     model.cancel_sign_in(id);
@@ -83,10 +125,13 @@ fn popover_style(app: AppHandle) -> popover::Style {
     popover::style(&app)
 }
 
-/// Opens the providers window (the popover's empty state links to it).
+/// Opens the providers window (the popover's empty state and its rows link to it), at `provider` when given.
 #[tauri::command]
-fn open_window(app: AppHandle) {
+fn open_window(provider: Option<ProviderId>, app: AppHandle, model: ModelState) {
     popover::hide(&app);
+    if let Some(id) = provider {
+        model.focus(id);
+    }
     show_window(&app);
 }
 
@@ -125,6 +170,9 @@ fn create_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 fn main() {
     support::logfile::init();
     let start_hidden = std::env::args().any(|a| a == "--hidden");
+    // Sample data for every provider, nothing fetched or saved (SPEC §10).
+    let demo = std::env::args().any(|a| a == "--demo")
+        || std::env::var("USAIGE_DEMO").is_ok_and(|v| v == "1");
     tauri::Builder::default()
         // Starting Usaige again shows the running copy's window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -134,6 +182,12 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_state,
             connect,
+            connect_key,
+            set_budget,
+            set_alerts,
+            set_alert_sound,
+            set_provider_alerts,
+            take_focus,
             cancel_sign_in,
             disconnect,
             refresh_all,
@@ -146,7 +200,7 @@ fn main() {
             open_window,
         ])
         .setup(move |app| {
-            let model = Model::new(app.handle().clone());
+            let model = Model::new(app.handle().clone(), demo);
             app.manage(model.clone());
             tray::create(app.handle(), &model.view())?;
             if !start_hidden {

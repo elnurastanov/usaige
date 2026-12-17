@@ -66,6 +66,7 @@ fn app_icon_png() -> &'static [u8] {
 // MARK: - Ring icon
 
 const TEAL: [u8; 3] = [0x21, 0xA9, 0xB5];
+const AMBER: [u8; 3] = [0xFB, 0x92, 0x3C];
 const RED: [u8; 3] = [0xEF, 0x44, 0x44];
 const WHITE: [u8; 3] = [0xFF, 0xFF, 0xFF];
 /// Windows' own text colour on a light taskbar.
@@ -111,14 +112,20 @@ pub(crate) struct Ring {
 
 impl Ring {
     /// A `size`×`size` RGBA image: the ring (the rest of it a faint track) and the usage percent in the middle, drawn
-    /// with `look`. Red at ≥ 90 %. Drawn as vectors at the requested size, so small tray icons stay sharp.
+    /// with `look`. Amber at ≥ 80 %, red at ≥ 95 % (SPEC §3.5). Drawn as vectors at the requested size, so small tray icons stay sharp.
     pub fn draw(&self, size: usize, look: &Look) -> Vec<u8> {
         const SUB: usize = 4; // 4×4 samples per pixel for smooth edges
         let n = size as f64;
         let k = n / 32.0; // the design is in 32-pixel units
         let outer = n / 2.0 - 0.4 * k;
         let inner = outer - 2.6 * k;
-        let color = if self.percent >= 90.0 { RED } else { TEAL };
+        let color = if self.percent >= 95.0 {
+            RED
+        } else if self.percent >= 80.0 {
+            AMBER
+        } else {
+            TEAL
+        };
         let fill = self.fill.clamp(0.0, 1.0);
         let value = self.percent.clamp(0.0, 999.0).round() as u32;
         let number = Number::layout(value, n, look.digits);
@@ -302,13 +309,10 @@ mod tests {
         // Corners stay transparent; the number is white.
         assert_eq!(pixel(&half, SIZE, 0, 0)[3], 0);
         assert!(half.chunks(4).any(|p| p == [255, 255, 255, 255]));
-        // ≥ 90 % turns red.
-        let red = Ring {
-            percent: 95.0,
-            fill: 1.0,
-        }
-        .draw(SIZE, &Look::PANEL);
-        assert_eq!(&pixel(&red, SIZE, 30, 16)[..3], &RED);
+        // ≥ 80 % turns amber, ≥ 95 % red.
+        let ring = |percent| Ring { percent, fill: 1.0 }.draw(SIZE, &Look::PANEL);
+        assert_eq!(&pixel(&ring(85.0), SIZE, 30, 16)[..3], &AMBER);
+        assert_eq!(&pixel(&ring(95.0), SIZE, 30, 16)[..3], &RED);
     }
 
     #[test]

@@ -117,54 +117,203 @@ final class ClaudeProvider: UsageProvider {
 
 /// Finding and talking to the user's `claude` program.
 enum ClaudeCode {
-    enum Failure: LocalizedError {
-        case notInstalled
-        var errorDescription: String? {
-            "Claude Code isn't installed. Install it from claude.com/claude-code, then click Connect."
-        }
-    }
-
     /// An empty folder to run in, so no project settings or CLAUDE.md are loaded.
-    static var workingDirectory: URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Usaige-claude", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
-        return dir
-    }
-
-    private static var cached: URL?
+    static var workingDirectory: URL { CLI.emptyFolder("Usaige-claude") }
 
     @MainActor
     static func executable() async throws -> URL {
-        if let cached, FileManager.default.isExecutableFile(atPath: cached.path) { return cached }
-        guard let found = await locate() else { throw Failure.notInstalled }
-        cached = found
-        return found
+        try await CLI.find("claude", missing: "Claude Code isn't installed. Install it from claude.com/claude-code, then click Connect.")
     }
 
     static func isSignedIn(_ claude: URL) async -> Bool {
         guard let result = try? await Command.run(claude, claudeCodeStatusArgs(), timeout: 30) else { return false }
         return claudeCodeParseAuthStatus(exitCode: result.exitCode, stdout: result.stdout)
     }
+}
 
-    /// Known install locations first, then the user's login shell (`command -v claude`).
-    private static func locate() async -> URL? {
+/// Finding the user's command-line tools (Claude Code, Codex, Antigravity CLI).
+enum CLI {
+    struct Missing: LocalizedError {
+        var message: String
+        var errorDescription: String? { message }
+    }
+
+    @MainActor private static var cached: [String: URL] = [:]
+
+    /// An empty, owner-only temp folder to run a tool in.
+    static func emptyFolder(_ name: String) -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(name, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true,
+                                                 attributes: [.posixPermissions: 0o700])
+        return dir
+    }
+
+    @MainActor
+    static func find(_ name: String, missing: String) async throws -> URL {
+        if let url = cached[name], FileManager.default.isExecutableFile(atPath: url.path) { return url }
+        guard let found = await locate(name) else { throw Missing(message: missing) }
+        cached[name] = found
+        return found
+    }
+
+    /// Known install locations first, then the user's login shell (`command -v <name>`).
+    private static func locate(_ name: String) async -> URL? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let candidates = [
-            "\(home)/.local/bin/claude", "\(home)/.claude/local/claude", "/opt/homebrew/bin/claude",
-            "/usr/local/bin/claude", "\(home)/.bun/bin/claude", "\(home)/.npm-global/bin/claude",
-            "\(home)/.volta/bin/claude",
+        let folders = [
+            "\(home)/.local/bin", "\(home)/.claude/local", "/opt/homebrew/bin", "/usr/local/bin", "\(home)/.bun/bin",
+            "\(home)/.npm-global/bin", "\(home)/.volta/bin", "\(home)/.antigravity/bin",
         ]
-        if let path = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
+        if let path = folders.map({ "\($0)/\(name)" }).first(where: { FileManager.default.isExecutableFile(atPath: $0) }) {
             return URL(fileURLWithPath: path)
         }
         let shell = ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
         guard let result = try? await Command.run(
-            URL(fileURLWithPath: shell), ["-ilc", "command -v claude"], timeout: 10
+            URL(fileURLWithPath: shell), ["-ilc", "command -v \(name)"], timeout: 10
         ) else { return nil }
         let path = result.stdout.split(whereSeparator: \.isNewline).map(String.init).last { $0.hasPrefix("/") }
         return path.flatMap { FileManager.default.isExecutableFile(atPath: $0) ? URL(fileURLWithPath: $0) : nil }
     }
+}
+
+// MARK: - Codex (through the user's Codex CLI)
+
+/// ChatGPT plan limits from the user's own Codex CLI (`codex app-server`), which keeps its own sign-in.
+@MainActor
+final class CodexProvider: UsageProvider {
+    let id = ProviderID.codex
+    private static let missing = "Codex isn't installed. Install the Codex CLI, then click Connect."
+
+    func signIn() async throws {
+        let codex = try await CLI.find("codex", missing: Self.missing)
+        if await isSignedIn(codex) { return }
+        _ = try await Command.run(codex, codexLoginArgs(), input: "", workingDirectory: CLI.emptyFolder("Usaige-codex"), timeout: 300)
+        guard await isSignedIn(codex) else { throw SignInError.notCompleted("Codex sign-in wasn't completed.") }
+    }
+
+    func fetch() async throws -> UsageSnapshot {
+        let codex = try await CLI.find("codex", missing: Self.missing)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        do {
+            let result = try await Command.run(
+                codex, codexUsageArgs(), input: codexUsageInput(version: version),
+                workingDirectory: CLI.emptyFolder("Usaige-codex"), timeout: 45,
+                isDone: { codexUsageComplete(stdout: $0) }
+            )
+            return try codexParseUsage(stdout: result.stdout)
+        } catch {
+            if await !isSignedIn(codex) {
+                throw CoreError.SignInRequired(message: "Codex is signed out. Click Connect to sign in.")
+            }
+            throw error
+        }
+    }
+
+    private func isSignedIn(_ codex: URL) async -> Bool {
+        guard let r = try? await Command.run(codex, codexStatusArgs(), includeErrors: true, timeout: 30) else { return false }
+        return codexParseLoginStatus(exitCode: r.exitCode, output: r.stdout)
+    }
+
+    /// Nothing to forget: Codex keeps its own sign-in.
+    func signOut() {}
+}
+
+// MARK: - Gemini (through the user's Antigravity CLI)
+
+/// Google AI plan quotas from the user's own Antigravity CLI (`agy usage --json`), which keeps its own sign-in.
+@MainActor
+final class GeminiProvider: UsageProvider {
+    let id = ProviderID.gemini
+    private static let missing = "Antigravity CLI isn't installed. Install it (1.5.22 or later) and sign in with Google, then click Connect."
+
+    /// Antigravity's sign-in happens in the CLI itself; Connect checks that it answers.
+    func signIn() async throws { _ = try await fetch() }
+
+    func fetch() async throws -> UsageSnapshot {
+        let agy = try await CLI.find("agy", missing: Self.missing)
+        let r = try await Command.run(agy, antigravityUsageArgs(), workingDirectory: CLI.emptyFolder("Usaige-agy"),
+                                      includeErrors: true, timeout: 45)
+        return try antigravityParseUsage(exitCode: r.exitCode, stdout: r.stdout)
+    }
+
+    func signOut() {}
+}
+
+// MARK: - Pasted keys (Claude API, OpenAI API, OpenRouter, Copilot)
+
+/// Providers read with a key the user pastes into Usaige. The key is Usaige's own copy, in the Keychain
+/// (service `app.usaige`, account = provider id); Usaige never reads other apps' keys.
+@MainActor
+final class KeyProvider: UsageProvider {
+    let id: ProviderID
+    /// The user's monthly budget in cents (Claude API, OpenAI API, Copilot's allowance).
+    var budgetCents: () -> Double?
+
+    struct StoredKey: Codable {
+        var key: String
+        /// Copilot: the GitHub login the token belongs to.
+        var login: String?
+    }
+
+    init(id: ProviderID, budgetCents: @escaping () -> Double?) {
+        self.id = id
+        self.budgetCents = budgetCents
+    }
+
+    var hasKey: Bool { SecretStore.exists(account: id.rawValue) }
+
+    func signIn() async throws {
+        throw SignInError.notCompleted("Paste a key to connect \(id.displayName).")
+    }
+
+    /// Checks the key by reading usage with it, then keeps it.
+    func connect(key: String) async throws -> UsageSnapshot {
+        var stored = StoredKey(key: key.trimmingCharacters(in: .whitespacesAndNewlines))
+        let snapshot = try await fetch(with: &stored)
+        try SecretStore.save(stored, account: id.rawValue, label: "Usaige – \(id.displayName) key")
+        return snapshot
+    }
+
+    func fetch() async throws -> UsageSnapshot {
+        guard var stored = SecretStore.load(StoredKey.self, account: id.rawValue) else {
+            throw CoreError.SignInRequired(message: "\(id.displayName) isn't connected. Click Connect.")
+        }
+        return try await fetch(with: &stored)
+    }
+
+    private func fetch(with stored: inout StoredKey) async throws -> UsageSnapshot {
+        let key = stored.key
+        switch id {
+        case .openrouter:
+            let r = await HTTP.send(openrouterKeyRequest(apiKey: key))
+            return try openrouterParseKey(status: r.status, body: r.body)
+        case .claudeAPI, .openaiAPI:
+            var days: [DailyCost] = []
+            var page: String?
+            for _ in 0..<5 {
+                let request = id == .claudeAPI ? claudeApiCostRequest(adminKey: key, page: page)
+                                               : openaiApiCostRequest(adminKey: key, page: page)
+                let r = await HTTP.send(request)
+                let parsed = id == .claudeAPI ? try claudeApiParseCost(status: r.status, body: r.body)
+                                              : try openaiApiParseCost(status: r.status, body: r.body)
+                days += parsed.days
+                page = parsed.nextPage
+                if page == nil { break }
+            }
+            return spendSnapshot(provider: id.rawValue, plan: "Admin key", days: days, budgetCents: budgetCents())
+        case .copilot:
+            if stored.login == nil {
+                let r = await HTTP.send(copilotUserRequest(token: key))
+                stored.login = try copilotParseUser(status: r.status, body: r.body)
+            }
+            let r = await HTTP.send(try copilotUsageRequest(token: key, login: stored.login ?? ""))
+            return try copilotParseUsage(status: r.status, body: r.body, allowanceCents: budgetCents())
+        default:
+            throw SignInError.notCompleted("\(id.displayName) doesn't use a key.")
+        }
+    }
+
+    /// Forgets Usaige's copy of the key. The key itself stays valid until it is deleted at the provider.
+    func signOut() { SecretStore.delete(account: id.rawValue) }
 }
 
 // MARK: - Cursor (Cursor's SDK login → Usaige's own API key)
