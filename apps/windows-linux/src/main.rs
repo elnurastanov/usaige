@@ -170,9 +170,10 @@ fn create_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 fn main() {
     support::logfile::init();
     let start_hidden = std::env::args().any(|a| a == "--hidden");
-    // Sample data for every provider, nothing fetched or saved (SPEC §10).
-    let demo = std::env::args().any(|a| a == "--demo")
-        || std::env::var("USAIGE_DEMO").is_ok_and(|v| v == "1");
+    // Sample data for every provider, nothing fetched or saved (SPEC §10). Debug builds only.
+    let demo = cfg!(debug_assertions)
+        && (std::env::args().any(|a| a == "--demo")
+            || std::env::var("USAIGE_DEMO").is_ok_and(|v| v == "1"));
     tauri::Builder::default()
         // Starting Usaige again shows the running copy's window.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {

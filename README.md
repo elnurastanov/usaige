@@ -30,8 +30,8 @@ widgets, and in the Windows and Linux tray. Alerts at 80 % and 95 %. Android com
 | OpenAI API | Spend this month and today, against your budget (OpenAI Admin key) |
 
 Codex, Copilot, Gemini and the pay-as-you-go providers are new in 0.4 and built from the providers' documentation;
-see [SPEC.md §6](SPEC.md#6-providers) for what has not been checked against a live account yet. Start Usaige with
-`--demo` to see every provider with sample data.
+see [SPEC.md §6](SPEC.md#6-providers) for what has not been checked against a live account yet. Debug builds
+started with `--demo` show every provider with sample data.
 
 > These are not stable public APIs (Claude Code's usage request is marked experimental), so a provider change can
 > break a provider until Usaige is updated.

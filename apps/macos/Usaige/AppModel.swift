@@ -51,7 +51,12 @@ final class AppModel: ObservableObject {
     static let signInTimeout: Double = 5 * 60
 
     init() {
+        // Demo mode exists in debug builds only (SPEC §10).
+        #if DEBUG
         isDemo = CommandLine.arguments.contains("--demo") || ProcessInfo.processInfo.environment["USAIGE_DEMO"] == "1"
+        #else
+        isDemo = false
+        #endif
         let d = UserDefaults.standard
         alertsEnabled = d.object(forKey: "alerts.enabled") as? Bool ?? true
         alertSound = d.object(forKey: "alerts.sound95") as? Bool ?? true

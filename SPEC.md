@@ -542,7 +542,8 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   (Windows Credential Manager; Secret Service over zbus, shared with the tray).
 - Windows/Linux app: unit tests for the process runner, formatting, settings files, PKCE and the tray ring; an
   ignored live test reads usage from the computer's Claude Code.
-- **Demo mode:** start the app with `--demo` (or `USAIGE_DEMO=1`): every provider shows the core's sample data
+- **Demo mode (debug builds only; release builds ignore it):** start the app with `--demo` (or
+  `USAIGE_DEMO=1`): every provider shows the core's sample data
   (`core/src/demo.rs`, built from the fixtures; times moved to the future), nothing is fetched, no keys are read
   or deleted, nothing is written (settings, usage file, widget data, alert marks). Switches and budgets work in
   memory. The demo starts with no alerts sent, so its sample meters (Claude 82 %, Codex 96 %, Copilot 88 %) send
