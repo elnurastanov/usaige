@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Usaige — Claude and Cursor usage limits in your menu bar or tray</title>
-<meta name="description" content="Free, open-source app for macOS, Windows and Linux that shows your Claude and Cursor usage limits (session, weekly and monthly) in the menu bar or system tray, and in macOS desktop widgets. No server, no tracking.">
+<title>Usaige — your AI usage limits and API spend in your menu bar or tray</title>
+<meta name="description" content="Free, open-source app for macOS, Windows and Linux that shows your Claude, Cursor, Codex, GitHub Copilot and Gemini usage limits, and your OpenRouter, Claude API and OpenAI API spend, in the menu bar or system tray and in macOS desktop widgets. Alerts at 80% and 95%. No server, no tracking.">
 <meta name="google-site-verification" content="WrUq43gu4L0EU5_2Ulr0zn-mJWwxU5kfW9NBMUwcA_E">
 <meta name="msvalidate.01" content="517F865BF2CD0EA858594628CACDB3DB">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<meta name="keywords" content="AI usage monitor, Claude usage limits, Claude Code usage, Cursor usage, Codex usage limits, ChatGPT Codex limits, GitHub Copilot AI credits, Gemini usage limits, Antigravity CLI, OpenRouter spend, Claude API cost, OpenAI API cost, menu bar app, system tray, macOS widget, usage alerts">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
@@ -17,13 +19,18 @@
 <meta property="og:url" content="__SITE_URL__/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Usaige">
+<meta property="og:locale" content="en_US">
 <meta property="og:title" content="Usaige — your AI limits, at a glance">
-<meta property="og:description" content="Claude and Cursor usage in your menu bar or tray, on macOS, Windows and Linux. Free and open source.">
+<meta property="og:description" content="Claude, Cursor, Codex, Copilot and Gemini limits, plus API spend, in your menu bar or tray, on macOS, Windows and Linux. Free and open source.">
 <meta property="og:image" content="__SITE_URL__/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Usaige: your AI limits, at a glance. Claude and Cursor usage in your menu bar or system tray, on macOS, Windows and Linux.">
+<meta property="og:image:alt" content="Usaige: your AI limits, at a glance. Claude, Cursor, Codex, Copilot and Gemini limits, plus API spend, in your menu bar or system tray, on macOS, Windows and Linux.">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Usaige — your AI limits, at a glance">
+<meta name="twitter:description" content="Claude, Cursor, Codex, Copilot and Gemini limits, plus API spend, in your menu bar or tray, on macOS, Windows and Linux. Free and open source.">
+<meta name="twitter:image" content="__SITE_URL__/og.png">
+<meta name="twitter:image:alt" content="Usaige: your AI limits, at a glance.">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -31,8 +38,21 @@
   "name": "Usaige",
   "url": "__SITE_URL__/",
   "image": "__SITE_URL__/og.png",
-  "description": "Shows your Claude and Cursor usage limits in the menu bar or system tray (macOS, Windows, Linux) and in macOS desktop widgets.",
+  "description": "Shows your Claude, Cursor, Codex, GitHub Copilot and Gemini usage limits and your OpenRouter, Claude API and OpenAI API spend in the menu bar or system tray (macOS, Windows, Linux) and in macOS desktop widgets, with alerts at 80% and 95%.",
   "applicationCategory": "DeveloperApplication",
+  "applicationSubCategory": "AI usage monitor",
+  "featureList": [
+    "Claude (Pro, Max, Team) session and weekly limits, through your own Claude Code",
+    "Cursor included usage and on-demand spend",
+    "Codex (ChatGPT plans) limits, through your own Codex CLI",
+    "GitHub Copilot AI credits this month",
+    "Gemini (Google AI plans) limits, through your own Antigravity CLI",
+    "OpenRouter, Claude API and OpenAI API spend this month, against your own budget",
+    "Notifications at 80% and 95% of a limit or budget",
+    "Menu bar on macOS, system tray on Windows and Linux, macOS desktop widgets",
+    "No server, no account, no tracking"
+  ],
+  "keywords": "Claude, Cursor, Codex, GitHub Copilot, Gemini, OpenRouter, Claude API, OpenAI API, usage limits, API spend",
   "operatingSystem": "macOS 14 or later, Windows 10 or later, Linux",
   "softwareVersion": "__VERSION__",
   "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -57,6 +77,7 @@
   --m-fg: #1d1d1f; --m-2: rgba(0, 0, 0, .5); --m-3: rgba(0, 0, 0, .3); --m-fill: rgba(0, 0, 0, .08);
   --m-div: rgba(0, 0, 0, .1); --m-pop: rgba(246, 246, 248, .84); --m-edge: rgba(0, 0, 0, .14); --m-widget: #ffffff;
   --m-accent: #008994;
+  --copilot: #6E40C9; --gemini: #1A73E8; --openrouter: #5254D8; --amber: #C2580C; --red: #DC2626;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #09090b; --fg: #fafafa; --muted: #a1a1aa; --border: #27272a; --card: #111113;
@@ -64,7 +85,8 @@
           --dot: rgba(255, 255, 255, .07); --track: rgba(255, 255, 255, .12);
           --m-fg: #f5f5f7; --m-2: rgba(255, 255, 255, .55); --m-3: rgba(255, 255, 255, .3); --m-fill: rgba(255, 255, 255, .12);
           --m-div: rgba(255, 255, 255, .1); --m-pop: rgba(40, 40, 42, .8); --m-edge: rgba(255, 255, 255, .14); --m-widget: #232325;
-          --m-accent: #51CCD7; }
+          --m-accent: #51CCD7;
+          --copilot: #A68AF0; --gemini: #6EA8FE; --openrouter: #8D8FF0; --amber: #FB923C; --red: #F87171; }
 }
 * { box-sizing: border-box; margin: 0; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
@@ -154,7 +176,7 @@ h1 span { color: var(--accent); }
 .seg button[aria-selected="true"] { background: var(--card); color: var(--fg); font-weight: 600;
                                     box-shadow: 0 0 0 1px var(--border); }
 .os-tabs { margin-top: 36px; }
-.js .os-tabs + .install .cmd { margin-top: 12px; }
+.js .os-tabs ~ .install .cmd { margin-top: 12px; }
 .install[hidden] { display: none; }
 .hero noscript p { margin-top: 8px; font-size: 13px; color: var(--muted); }
 .hero noscript code { font: 12px var(--mono); }
@@ -242,6 +264,22 @@ h1 span { color: var(--accent); }
 .mdet { font-size: 10px; color: var(--m-2); }
 .pop-foot { padding: 10px 14px; font-size: 10px; color: var(--m-2); }
 .cursor-tint { --tint: var(--m-fg); }
+.phead .fav { width: 11px; height: 11px; color: var(--tint, var(--claude)); }
+/* One line for each provider that isn't the favorite: the meter closest to its limit (MenuBarView.CompactRow). */
+.crows { display: grid; margin: 0 -14px -14px; }
+.crow { --tint: var(--m-fg); display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-top: 1px solid var(--m-div); }
+.crow > svg { width: 14px; height: 14px; flex: none; color: var(--tint); }
+.crow .cname { width: 92px; flex: none; }
+.crow .mbar5 { flex: 1; height: 5px; border-radius: 3px; background: var(--m-fill); overflow: hidden; }
+.crow .mbar5 i { display: block; height: 100%; width: var(--w); min-width: 5px; border-radius: 3px; background: var(--meter, var(--tint)); }
+.js .crow .mbar5 i { width: 0; transition: width 1.4s cubic-bezier(.2, .8, .2, 1) .3s; }
+.js .in .crow .mbar5 i { width: var(--w); }
+.crow b { min-width: 62px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--meter, var(--tint)); }
+.crow.plain b { color: var(--m-fg); }
+.crow .mbar5.empty { visibility: hidden; }
+.claude-tint { --tint: var(--claude); } .copilot-tint { --tint: var(--copilot); }
+.gemini-tint { --tint: var(--gemini); } .openrouter-tint { --tint: var(--openrouter); }
+.warn { --meter: var(--amber); }
 
 /* Slider: the menu bar / tray feature, one slide per system, sliding sideways. */
 .slider { display: grid; gap: 14px; justify-items: center; }
@@ -344,6 +382,21 @@ h1 span { color: var(--accent); }
 .js .rp-bar i { width: 0; transition: width 1.4s cubic-bezier(.2, .8, .2, 1) .3s; }
 .js .in .rp-bar i { width: var(--w); }
 .rp-muted { font-size: 12px; color: var(--muted); }
+.rp-sec-head .fav { width: 12px; height: 12px; color: var(--brand); }
+/* popover.css .rows / .row */
+.rp-rows { display: flex; flex-direction: column; margin: 0 -14px -14px; }
+.rp-row { --brand: var(--text); --meter: var(--brand); display: flex; align-items: center; gap: 8px; padding: 7px 14px;
+          border-top: 1px solid var(--line); }
+.rp-row > svg { width: 14px; height: 14px; flex: none; color: var(--brand); }
+.rp-row .rp-name { width: 92px; flex: none; }
+.rp-row .rp-bar { flex: 1; height: 5px; }
+.rp-row .rp-bar i { background: var(--meter); }
+.rp-row b { min-width: 62px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--meter); }
+.rp-row.warn { --meter: #c2580c; }
+.rp-row.claude { --brand: var(--claude); } .rp-row.copilot { --brand: #6e40c9; } .rp-row.gemini { --brand: #1a73e8; }
+@media (prefers-color-scheme: dark) {
+  .rp-row.warn { --meter: #fb923c; } .rp-row.copilot { --brand: #a68af0; } .rp-row.gemini { --brand: #6ea8fe; }
+}
 .rp-foot { padding: 9px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .narrow .panel-top .clock { display: none; }
 
@@ -369,13 +422,47 @@ h1 span { color: var(--accent); }
 .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ring b { font: 700 15px var(--rounded); color: var(--claude); font-variant-numeric: tabular-nums; }
 .js .ring .arc { stroke-dasharray: 0 100; transition: stroke-dasharray 1.4s cubic-bezier(.2, .8, .2, 1) .3s; }
-.ring .arc, .js .in .ring .arc { stroke-dasharray: 54 100; }
+.ring .arc, .js .in .ring .arc { stroke-dasharray: var(--p, 54) 100; }
 .ringrow .t1 { font-size: 10.5px; font-weight: 600; }
 .ringrow .t2 { font-size: 10px; color: var(--m-2); }
 .grow { flex: 1; }
 .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .cols > div { display: grid; gap: 6px; align-content: start; }
 .updated { font-size: 10px; color: var(--m-3); }
+
+/* Spend rows: dollars without a budget are plain text and have no bar. */
+.mtop b.plain { color: var(--m-fg); }
+.widget .t3 { font-size: 10px; color: var(--m-2); }
+
+/* Alerts: macOS notification banners, top right under the menu bar. */
+.notes { position: absolute; top: 38px; right: 12px; width: 344px; display: grid; gap: 10px; }
+.note { display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px; border-radius: 16px;
+        background: var(--m-pop); backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8);
+        box-shadow: 0 0 0 .5px var(--m-edge), 0 10px 30px rgba(0, 0, 0, .28); }
+.note > svg { width: 34px; height: 34px; flex: none; }
+.note div { flex: 1; min-width: 0; display: grid; gap: 1px; font-size: 12.5px; }
+.note b { font-weight: 700; display: flex; justify-content: space-between; gap: 8px; }
+.note b small { font-weight: 400; font-size: 11px; color: var(--m-2); }
+.note span { color: var(--m-fg); }
+.js .note { opacity: 0; transform: translateX(40px); transition: opacity .6s ease, transform .7s cubic-bezier(.2, .8, .2, 1); }
+.js .note + .note { transition-delay: .5s; }
+.js .in .note { opacity: 1; transform: none; }
+.alert-sent { font-size: 10px; font-weight: 600; color: var(--amber); }
+.alert-sent.high { color: var(--red); }
+.narrow .notes { left: 12px; right: 12px; width: auto; }
+.alert-box { position: absolute; left: 24px; bottom: 24px; width: 300px; padding: 4px 14px; border-radius: 12px;
+             background: var(--m-widget); box-shadow: 0 0 0 .5px var(--m-edge), 0 12px 34px rgba(0, 0, 0, .3); }
+.alert-box > div { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.alert-box > div + div { border-top: 1px solid var(--m-div); }
+.alert-box span { flex: 1; display: grid; }
+.alert-box b { font-weight: 600; }
+.alert-box small { font-size: 11px; color: var(--m-2); }
+.switch { flex: none; position: relative; width: 26px; height: 15px; border-radius: 99px; background: var(--m-fill); }
+.switch::after { content: ""; position: absolute; top: 1.5px; left: 1.5px; width: 12px; height: 12px; border-radius: 50%;
+                 background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.switch.on { background: var(--m-accent); }
+.switch.on::after { left: 12.5px; }
+.narrow .alert-box { left: 12px; right: 12px; width: auto; }
 
 /* Private */
 .flow-svg { position: absolute; inset: 0; width: 100%; height: 100%; padding: 24px; }
@@ -420,7 +507,9 @@ section.block h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -.035em; l
 .chip { display: flex; align-items: center; gap: 10px; padding: 12px 18px; border: 1px solid var(--border);
         border-radius: 12px; font-weight: 600; background: var(--card); }
 .chip svg { width: 22px; height: 22px; }
-.chip.soon { color: var(--muted); font-weight: 500; border-style: dashed; background: none; }
+.group { font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+.providers + .group { margin-top: 28px; }
+section.block .providers + .links { max-width: 560px; margin: 24px auto 0; }
 .downloads { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 16px; max-width: 900px; margin: 0 auto; text-align: left; }
 .dl { border: 1px solid var(--border); border-radius: 18px; padding: 24px; display: flex; flex-direction: column; gap: 4px; }
 .dl > svg { width: 30px; height: 30px; margin-bottom: 14px; color: var(--fg); }
@@ -473,6 +562,11 @@ footer a:hover { color: var(--fg); }
     </symbol>
     <symbol id="claude" viewBox="0 0 24 24"><path fill="currentColor" d="M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z"/></symbol>
     <symbol id="cursor" viewBox="0 0 24 24"><path fill="currentColor" d="M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23"/></symbol>
+    <!-- Provider logos: Simple Icons (CC0; the GitHub Copilot mark under MIT), as in the apps. -->
+    <symbol id="openai" viewBox="0 0 24 24"><path fill="currentColor" d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol>
+    <symbol id="copilot" viewBox="0 0 24 24"><path fill="currentColor" d="M23.922 16.997C23.061 18.492 18.063 22.02 12 22.02 5.937 22.02.939 18.492.078 16.997A.641.641 0 0 1 0 16.741v-2.869a.883.883 0 0 1 .053-.22c.372-.935 1.347-2.292 2.605-2.656.167-.429.414-1.055.644-1.517a10.098 10.098 0 0 1-.052-1.086c0-1.331.282-2.499 1.132-3.368.397-.406.89-.717 1.474-.952C7.255 2.937 9.248 1.98 11.978 1.98c2.731 0 4.767.957 6.166 2.093.584.235 1.077.546 1.474.952.85.869 1.132 2.037 1.132 3.368 0 .368-.014.733-.052 1.086.23.462.477 1.088.644 1.517 1.258.364 2.233 1.721 2.605 2.656a.841.841 0 0 1 .053.22v2.869a.641.641 0 0 1-.078.256Zm-11.75-5.992h-.344a4.359 4.359 0 0 1-.355.508c-.77.947-1.918 1.492-3.508 1.492-1.725 0-2.989-.359-3.782-1.259a2.137 2.137 0 0 1-.085-.104L4 11.746v6.585c1.435.779 4.514 2.179 8 2.179 3.486 0 6.565-1.4 8-2.179v-6.585l-.098-.104s-.033.045-.085.104c-.793.9-2.057 1.259-3.782 1.259-1.59 0-2.738-.545-3.508-1.492a4.359 4.359 0 0 1-.355-.508Zm2.328 3.25c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm-5 0c.549 0 1 .451 1 1v2c0 .549-.451 1-1 1-.549 0-1-.451-1-1v-2c0-.549.451-1 1-1Zm3.313-6.185c.136 1.057.403 1.913.878 2.497.442.544 1.134.938 2.344.938 1.573 0 2.292-.337 2.657-.751.384-.435.558-1.15.558-2.361 0-1.14-.243-1.847-.705-2.319-.477-.488-1.319-.862-2.824-1.025-1.487-.161-2.192.138-2.533.529-.269.307-.437.808-.438 1.578v.021c0 .265.021.562.063.893Zm-1.626 0c.042-.331.063-.628.063-.894v-.02c-.001-.77-.169-1.271-.438-1.578-.341-.391-1.046-.69-2.533-.529-1.505.163-2.347.537-2.824 1.025-.462.472-.705 1.179-.705 2.319 0 1.211.175 1.926.558 2.361.365.414 1.084.751 2.657.751 1.21 0 1.902-.394 2.344-.938.475-.584.742-1.44.878-2.497Z"/></symbol>
+    <symbol id="gemini" viewBox="0 0 24 24"><path fill="currentColor" d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></symbol>
+    <symbol id="openrouter" viewBox="0 0 24 24"><path fill="currentColor" d="M16.778 1.844v1.919q-.569-.026-1.138-.032-.708-.008-1.415.037c-1.93.126-4.023.728-6.149 2.237-2.911 2.066-2.731 1.95-4.14 2.75-.396.223-1.342.574-2.185.798-.841.225-1.753.333-1.751.333v4.229s.768.108 1.61.333c.842.224 1.789.575 2.185.799 1.41.798 1.228.683 4.14 2.75 2.126 1.509 4.22 2.11 6.148 2.236.88.058 1.716.041 2.555.005v1.918l7.222-4.168-7.222-4.17v2.176c-.86.038-1.611.065-2.278.021-1.364-.09-2.417-.357-3.979-1.465-2.244-1.593-2.866-2.027-3.68-2.508.889-.518 1.449-.906 3.822-2.59 1.56-1.109 2.614-1.377 3.978-1.466.667-.044 1.418-.017 2.278.02v2.176L24 6.014Z"/></symbol>
     <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" d="M12 .5C5.65.5.5 5.65.5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></symbol>
     <symbol id="download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M16 8V6a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v7a3 3 0 0 0 3 3h2"/></g></symbol>
@@ -480,6 +574,7 @@ footer a:hover { color: var(--fg); }
     <symbol id="laptop" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="4" width="16" height="11" rx="2"/><path d="M2 19h20"/></g></symbol>
     <symbol id="folder" viewBox="0 0 24 24"><path fill="currentColor" d="M3 6.5A2.5 2.5 0 0 1 5.5 4h3.6a2 2 0 0 1 1.4.6L12 6h6.5A2.5 2.5 0 0 1 21 8.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></symbol>
     <symbol id="file" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M6 3h8l5 5v11.5A1.5 1.5 0 0 1 17.5 21h-11A1.5 1.5 0 0 1 5 19.5v-15A1.5 1.5 0 0 1 6.5 3z"/><path d="M14 3v5h5"/></g></symbol>
+    <symbol id="star-fill" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z"/></symbol>
     <symbol id="star" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/></symbol>
     <symbol id="fork" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="12" cy="19" r="2"/><path d="M6 7v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3V7M12 12v5"/></g></symbol>
     <symbol id="scale" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></g></symbol>
@@ -519,9 +614,9 @@ footer a:hover { color: var(--fg); }
       </svg>
     </div>
     <div class="wrap">
-      <span class="pill"><i>v0.3</i> Now on Windows and Linux</span>
+      <span class="pill"><i>v0.4</i> Codex, Copilot, Gemini and API spend</span>
       <h1>Your AI limits,<br><span>at a glance.</span></h1>
-      <p class="lead">Claude and Cursor usage in your menu bar or tray.</p>
+      <p class="lead">Your AI plans and API spend, in your menu bar or tray.</p>
       <!-- One install command per system; the script picks the right download. Without JavaScript only macOS shows. -->
       <div class="seg os-tabs" role="tablist" aria-label="Your system">
         <button type="button" role="tab" data-os="macos" aria-selected="true" aria-controls="install-macos">macOS</button>
@@ -564,7 +659,7 @@ footer a:hover { color: var(--fg); }
     <div class="feature">
       <div class="text">
         <h2>Lives in your menu bar or tray.</h2>
-        <p>The number is usage. The ring is time left until reset. On macOS, Windows and Linux.</p>
+        <p>Your favorite provider in full, every other one on a single line. The number is usage, the ring is time left until reset.</p>
       </div>
       <div class="slider">
         <div class="visual" data-narrow="200">
@@ -582,13 +677,16 @@ footer a:hover { color: var(--fg); }
                     <div class="div"></div>
                     <div class="pop-body">
                       <div class="psec">
-                        <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude <span class="plan">Pro</span></div>
+                        <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude <span class="plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg></div>
                         <div class="mrow"><div class="mtop"><span>Session (5h)</span><b>54%</b></div><div class="mbar6"><i style="--w:54%"></i></div><div class="mdet">resets in 2h 10m</div></div>
                         <div class="mrow"><div class="mtop"><span>Weekly</span><b>11%</b></div><div class="mbar6"><i style="--w:11%"></i></div><div class="mdet">resets in 3d 6h</div></div>
                       </div>
-                      <div class="psec cursor-tint">
-                        <div class="phead"><svg><use href="#cursor"/></svg>Cursor <span class="plan">Team</span></div>
-                        <div class="mrow"><div class="mtop"><span>Included usage</span><b>32%</b></div><div class="mbar6"><i style="--w:32%"></i></div><div class="mdet">$6.40 of $20.00 · resets in 14d</div></div>
+                      <div class="crows">
+                        <div class="crow cursor-tint"><svg><use href="#cursor"/></svg><span class="cname">Cursor</span><span class="mbar5"><i style="--w:32%"></i></span><b>32%</b></div>
+                        <div class="crow"><svg><use href="#openai"/></svg><span class="cname">Codex</span><span class="mbar5"><i style="--w:41%"></i></span><b>41%</b></div>
+                        <div class="crow copilot-tint warn"><svg><use href="#copilot"/></svg><span class="cname">Copilot</span><span class="mbar5"><i style="--w:82%"></i></span><b>82%</b></div>
+                        <div class="crow gemini-tint"><svg><use href="#gemini"/></svg><span class="cname">Gemini</span><span class="mbar5"><i style="--w:18%"></i></span><b>18%</b></div>
+                        <div class="crow claude-tint"><svg><use href="#claude"/></svg><span class="cname">Claude API</span><span class="mbar5"><i style="--w:42%"></i></span><b>$42.18</b></div>
                       </div>
                     </div>
                     <div class="div"></div>
@@ -608,14 +706,15 @@ footer a:hover { color: var(--fg); }
                   <header class="rp-head"><span class="rp-brand">Us<span>ai</span>ge</span><span class="rp-icon"><svg><use href="#refresh"/></svg></span></header>
                   <div class="rp-sections">
                     <section class="rp-sec claude">
-                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude</strong><span class="rp-plan">Pro</span></div>
+                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude</strong><span class="rp-plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg></div>
                       <div class="rp-meter"><div class="rp-top"><span>Session (5h)</span><b>54%</b></div><div class="rp-bar"><i style="--w:54%"></i></div><span class="rp-muted">resets in 2h 10m</span></div>
                       <div class="rp-meter"><div class="rp-top"><span>Weekly</span><b>11%</b></div><div class="rp-bar"><i style="--w:11%"></i></div><span class="rp-muted">resets in 3d 6h</span></div>
                     </section>
-                    <section class="rp-sec">
-                      <div class="rp-sec-head"><svg><use href="#cursor"/></svg><strong>Cursor</strong><span class="rp-plan">Team</span></div>
-                      <div class="rp-meter"><div class="rp-top"><span>Included usage</span><b>32%</b></div><div class="rp-bar"><i style="--w:32%"></i></div><span class="rp-muted">$6.40 of $20.00 · resets in 14d</span></div>
-                    </section>
+                    <div class="rp-rows">
+                      <div class="rp-row"><svg><use href="#openai"/></svg><span class="rp-name">Codex</span><div class="rp-bar"><i style="--w:41%"></i></div><b>41%</b></div>
+                      <div class="rp-row copilot warn"><svg><use href="#copilot"/></svg><span class="rp-name">Copilot</span><div class="rp-bar"><i style="--w:82%"></i></div><b>82%</b></div>
+                      <div class="rp-row claude"><svg><use href="#claude"/></svg><span class="rp-name">Claude API</span><div class="rp-bar"><i style="--w:42%"></i></div><b>$42.18</b></div>
+                    </div>
                   </div>
                   <footer class="rp-foot">Usage updated 9:41 AM</footer>
                 </div>
@@ -652,14 +751,15 @@ footer a:hover { color: var(--fg); }
                   <header class="rp-head"><span class="rp-brand">Us<span>ai</span>ge</span><span class="rp-icon"><svg><use href="#refresh"/></svg></span></header>
                   <div class="rp-sections">
                     <section class="rp-sec claude">
-                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude</strong><span class="rp-plan">Pro</span></div>
+                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude</strong><span class="rp-plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg></div>
                       <div class="rp-meter"><div class="rp-top"><span>Session (5h)</span><b>54%</b></div><div class="rp-bar"><i style="--w:54%"></i></div><span class="rp-muted">resets in 2h 10m</span></div>
                       <div class="rp-meter"><div class="rp-top"><span>Weekly</span><b>11%</b></div><div class="rp-bar"><i style="--w:11%"></i></div><span class="rp-muted">resets in 3d 6h</span></div>
                     </section>
-                    <section class="rp-sec">
-                      <div class="rp-sec-head"><svg><use href="#cursor"/></svg><strong>Cursor</strong><span class="rp-plan">Team</span></div>
-                      <div class="rp-meter"><div class="rp-top"><span>Included usage</span><b>32%</b></div><div class="rp-bar"><i style="--w:32%"></i></div><span class="rp-muted">$6.40 of $20.00 · resets in 14d</span></div>
-                    </section>
+                    <div class="rp-rows">
+                      <div class="rp-row"><svg><use href="#openai"/></svg><span class="rp-name">Codex</span><div class="rp-bar"><i style="--w:41%"></i></div><b>41%</b></div>
+                      <div class="rp-row copilot warn"><svg><use href="#copilot"/></svg><span class="rp-name">Copilot</span><div class="rp-bar"><i style="--w:82%"></i></div><b>82%</b></div>
+                      <div class="rp-row claude"><svg><use href="#claude"/></svg><span class="rp-name">Claude API</span><div class="rp-bar"><i style="--w:42%"></i></div><b>$42.18</b></div>
+                    </div>
                   </div>
                   <footer class="rp-foot">Usage updated 9:41 AM</footer>
                 </div>
@@ -729,18 +829,109 @@ footer a:hover { color: var(--fg); }
       </div>
     </div>
 
+    <!-- 3 · Pay-as-you-go: mirrors UsaigeWidget.swift with API providers (dollars in the ring against a budget;
+         a meter without a budget shows plain dollars and no bar). -->
+    <div class="feature">
+      <div class="text">
+        <h2>API spend, too.</h2>
+        <p>Paste an OpenRouter, Claude API or OpenAI API key to see this month's spend, against a budget you set.</p>
+      </div>
+      <div class="visual wall" data-narrow="fluid" role="img" aria-label="Usaige widgets showing this month's Claude API, OpenAI API and OpenRouter spend">
+        <div class="canvas">
+          <div class="mbar">
+            <div class="menus"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span></div>
+            <div class="status">
+              <svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>
+                <circle class="arc" cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="40 100" transform="rotate(-90 9 9)"/>
+                <text x="9" y="11.9" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="ui-rounded, -apple-system, sans-serif">54</text></svg>
+            </div>
+            <svg><use href="#cc"/></svg>
+            <svg><use href="#wifi"/></svg>
+            <svg style="width:26px"><use href="#battery"/></svg>
+            <span><span class="date">Mon Dec 14&nbsp;&nbsp;</span>9:41 AM</span>
+          </div>
+          <div class="desk-widgets mac">
+            <div class="widget s">
+              <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude API <span class="plan">Admin key</span></div>
+              <div class="ringrow">
+                <div class="ring">
+                  <svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="25" fill="none" stroke="var(--claude)" stroke-opacity=".18" stroke-width="6"/>
+                    <circle class="arc" cx="31" cy="31" r="25" fill="none" stroke="var(--claude)" stroke-width="6" stroke-linecap="round" pathLength="100" transform="rotate(-90 31 31)" style="--p:42"/></svg>
+                  <b>$42</b>
+                </div>
+                <div><div class="t1">This month</div><div class="t2">resets in 14d</div></div>
+              </div>
+              <div class="grow"></div>
+              <div class="mrow"><div class="mtop"><span>Today</span><b class="plain">$3.10</b></div></div>
+            </div>
+            <div class="widget m">
+              <div class="cols">
+                <div class="cursor-tint">
+                  <div class="phead"><svg><use href="#openai"/></svg>OpenAI API <span class="plan">Admin key</span></div>
+                  <div class="mrow"><div class="mtop"><span>This month</span><b>$18.40</b></div><div class="mbar4"><i style="--w:37%"></i></div></div>
+                  <div class="mrow"><div class="mtop"><span>Today</span><b class="plain">$1.20</b></div></div>
+                </div>
+                <div class="openrouter-tint">
+                  <div class="phead"><svg style="color:var(--openrouter)"><use href="#openrouter"/></svg>OpenRouter <span class="plan">API key</span></div>
+                  <div class="mrow"><div class="mtop"><span>Key limit</span><b>$12.60</b></div><div class="mbar4"><i style="--w:63%"></i></div></div>
+                  <div class="mrow"><div class="mtop"><span>This month</span><b class="plain">$7.35</b></div></div>
+                </div>
+              </div>
+              <div class="grow"></div>
+              <div class="updated">Updated 9:41 AM</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 · Alerts (SPEC §3.5): titles and bodies as the apps write them. -->
+    <div class="feature">
+      <div class="text">
+        <h2>A heads-up before the limit.</h2>
+        <p>A quiet notification at 80%, one with sound at 95%. Once per reset, and you can turn them off for any provider.</p>
+      </div>
+      <div class="visual wall" data-narrow="fluid" role="img" aria-label="Two Usaige notifications: Claude's session at 80% and the Claude API at 95% of its budget">
+        <div class="canvas">
+          <div class="mbar">
+            <div class="menus"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span></div>
+            <div class="status">
+              <svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>
+                <circle class="arc" cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="40 100" transform="rotate(-90 9 9)"/>
+                <text x="9" y="11.9" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="ui-rounded, -apple-system, sans-serif">81</text></svg>
+            </div>
+            <svg><use href="#cc"/></svg>
+            <svg><use href="#wifi"/></svg>
+            <svg style="width:26px"><use href="#battery"/></svg>
+            <span><span class="date">Mon Dec 14&nbsp;&nbsp;</span>2:05 PM</span>
+          </div>
+          <div class="notes mac">
+            <div class="note"><svg><use href="#logo"/></svg><div><b>Claude · Session (5h) at 80% <small>now</small></b><span>Resets in 1h 12m.</span></div></div>
+            <div class="note"><svg><use href="#logo"/></svg><div><b>Claude API at 95% of budget <small>now</small></b><span>$95.10 of $100.00 this month. Resets in 6d 2h.</span></div></div>
+          </div>
+          <!-- The providers window's alert settings (SPEC §3.1). -->
+          <div class="alert-box mac">
+            <div><span><b>Usage alerts</b><small>Each card also has its own Alerts switch</small></span><i class="switch on"></i></div>
+            <div><span><b>Sound at 95%</b><small>The 80% alert is always silent</small></span><i class="switch on"></i></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="feature">
       <div class="text">
         <h2>Private by design.</h2>
-        <p>Straight from your computer to Claude and Cursor. No server. No tracking.</p>
+        <p>Straight from your computer to each provider. Keys you paste stay in your keychain. No server. No tracking.</p>
       </div>
-      <div class="visual" role="img" aria-label="Your computer talks directly to Claude and Cursor, with no Usaige server in between">
+      <div class="visual" role="img" aria-label="Your computer talks directly to each provider, with no Usaige server in between">
         <svg class="flow-svg" viewBox="0 0 560 332" preserveAspectRatio="xMidYMid meet">
-          <path class="flow" d="M214 150 C 292 150, 292 80, 370 80"/>
-          <path class="flow back" d="M214 150 C 292 150, 292 80, 370 80" style="opacity:.35"/>
-          <path class="flow" d="M214 182 C 292 182, 292 240, 370 240"/>
-          <path class="flow back" d="M214 182 C 292 182, 292 240, 370 240" style="opacity:.35"/>
-          <path class="blocked" d="M127 206 C 127 270, 190 288, 262 288"/>
+          <path class="flow" d="M214 166 C 290 166, 290 41, 366 41" style="animation-delay:-0.0s"/>
+          <path class="flow" d="M214 166 C 290 166, 290 91, 366 91" style="animation-delay:-0.2s"/>
+          <path class="flow" d="M214 166 C 290 166, 290 141, 366 141" style="animation-delay:-0.4s"/>
+          <path class="flow" d="M214 166 C 290 166, 290 191, 366 191" style="animation-delay:-0.6s"/>
+          <path class="flow" d="M214 166 C 290 166, 290 241, 366 241" style="animation-delay:-0.8s"/>
+          <path class="flow" d="M214 166 C 290 166, 290 291, 366 291" style="animation-delay:-1.0s"/>
+          <path class="blocked" d="M127 206 C 127 270, 150 292, 196 292"/>
 
           <rect class="node" x="40" y="126" width="174" height="80" rx="18"/>
           <use href="#laptop" x="56" y="152" width="28" height="28" style="color:var(--fg)"/>
@@ -749,19 +940,30 @@ footer a:hover { color: var(--fg); }
           <rect x="204" y="127" width="12" height="9" rx="2" fill="var(--btn-fg)"/>
           <path d="M206.5 127v-2.5a3.5 3.5 0 0 1 7 0V127" fill="none" stroke="var(--btn-fg)" stroke-width="1.8" stroke-linecap="round"/>
 
-          <rect class="node" x="370" y="48" width="150" height="64" rx="16"/>
-          <use href="#claude" x="392" y="68" width="24" height="24" style="color:var(--claude)"/>
-          <text class="label" x="426" y="86">Claude</text>
+          <rect class="node" x="366" y="22" width="160" height="38" rx="12"/>
+          <use href="#claude" x="380" y="32" width="18" height="18" style="color:var(--claude)"/>
+          <text class="label" x="408" y="46">Claude</text>
+          <rect class="node" x="366" y="72" width="160" height="38" rx="12"/>
+          <use href="#cursor" x="380" y="82" width="18" height="18" style="color:var(--fg)"/>
+          <text class="label" x="408" y="96">Cursor</text>
+          <rect class="node" x="366" y="122" width="160" height="38" rx="12"/>
+          <use href="#openai" x="380" y="132" width="18" height="18" style="color:var(--fg)"/>
+          <text class="label" x="408" y="146">OpenAI</text>
+          <rect class="node" x="366" y="172" width="160" height="38" rx="12"/>
+          <use href="#copilot" x="380" y="182" width="18" height="18" style="color:var(--copilot)"/>
+          <text class="label" x="408" y="196">Copilot</text>
+          <rect class="node" x="366" y="222" width="160" height="38" rx="12"/>
+          <use href="#gemini" x="380" y="232" width="18" height="18" style="color:var(--gemini)"/>
+          <text class="label" x="408" y="246">Gemini</text>
+          <rect class="node" x="366" y="272" width="160" height="38" rx="12"/>
+          <use href="#openrouter" x="380" y="282" width="18" height="18" style="color:var(--openrouter)"/>
+          <text class="label" x="408" y="296">OpenRouter</text>
 
-          <rect class="node" x="370" y="208" width="150" height="64" rx="16"/>
-          <use href="#cursor" x="392" y="228" width="24" height="24" style="color:var(--fg)"/>
-          <text class="label" x="426" y="246">Cursor</text>
-
-          <circle class="node" cx="170" cy="273" r="10"/>
-          <path class="x" d="m166 269 8 8m0-8-8 8"/>
-          <rect class="muted-stroke" x="266" y="268" width="44" height="14" rx="4"/>
-          <rect class="muted-stroke" x="266" y="288" width="44" height="14" rx="4"/>
-          <text class="dim" x="320" y="290">No server</text>
+          <circle class="node" cx="160" cy="279" r="10"/>
+          <path class="x" d="m156 275 8 8m0-8-8 8"/>
+          <rect class="muted-stroke" x="200" y="272" width="44" height="14" rx="4"/>
+          <rect class="muted-stroke" x="200" y="292" width="44" height="14" rx="4"/>
+          <text class="dim" x="254" y="294">No server</text>
         </svg>
       </div>
     </div>
@@ -799,11 +1001,21 @@ footer a:hover { color: var(--fg); }
   <section class="block">
     <div class="wrap">
       <h2>Providers</h2>
+      <h3 class="group">Subscriptions</h3>
       <div class="providers">
         <span class="chip"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude</span>
         <span class="chip"><svg><use href="#cursor"/></svg>Cursor</span>
-        <span class="chip soon">OpenAI · Copilot · Gemini — soon</span>
+        <span class="chip"><svg><use href="#openai"/></svg>Codex</span>
+        <span class="chip"><svg style="color:var(--copilot)"><use href="#copilot"/></svg>GitHub Copilot</span>
+        <span class="chip"><svg style="color:var(--gemini)"><use href="#gemini"/></svg>Gemini</span>
       </div>
+      <h3 class="group">Pay-as-you-go</h3>
+      <div class="providers">
+        <span class="chip"><svg style="color:var(--openrouter)"><use href="#openrouter"/></svg>OpenRouter</span>
+        <span class="chip"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude API</span>
+        <span class="chip"><svg><use href="#openai"/></svg>OpenAI API</span>
+      </div>
+      <p class="links">Claude, Codex and Gemini through your own Claude Code, Codex CLI and Antigravity CLI. Cursor through its browser login. Copilot and the APIs through a key you paste.</p>
     </div>
   </section>
 
