@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import SwiftUI
+import UserNotifications
 
 /// Usaige keeps running in the background: closing the window only hides it (the Dock icon goes away too), the
 /// menu bar item and the 5-minute refresh keep working, and opening the app again shows the window.
@@ -17,16 +18,49 @@ struct UsaigeApp: App {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private var model: AppModel!
     private var window: MainWindow!
     private var statusItem: StatusItemController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        UNUserNotificationCenter.current().delegate = self
         model = AppModel()
         window = MainWindow(model: model)
-        statusItem = StatusItemController(model: model, openApp: { [weak self] in self?.window.show() })
+        statusItem = StatusItemController(model: model, openApp: { [weak self] provider in
+            self?.window.show()
+            if let provider { self?.model.focusedProvider = provider }
+        })
         window.show()
+        if model.alertsEnabled && ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_DIR"] == nil {
+            Notifier.requestPermission()
+        }
+        #if DEBUG
+        if let dir = ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_DIR"] {
+            if let focus = ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_FOCUS"].flatMap(ProviderID.init(rawValue:)) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in model.focusedProvider = focus }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [self] in
+                Snapshot.write(window.nsWindow, statusItem: statusItem, to: URL(fileURLWithPath: dir))
+            }
+        }
+        #endif
+    }
+
+    /// Alerts show as banners even while Usaige is in front.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+
+    /// A click on an alert opens the menu bar popover (or the window when Usaige isn't in the menu bar).
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        await MainActor.run {
+            if !statusItem.showPopover() { window.show() }
+        }
     }
 
     /// Keep running (menu bar, refresh, widgets) when the window closes.
@@ -44,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 final class MainWindow: NSObject, NSWindowDelegate {
     private let model: AppModel
     private var window: NSWindow?
+    var nsWindow: NSWindow? { window }
 
     init(model: AppModel) {
         self.model = model
@@ -78,18 +113,22 @@ final class MainWindow: NSObject, NSWindowDelegate {
 @MainActor
 final class StatusItemController: NSObject {
     private let model: AppModel
-    private let openApp: () -> Void
+    private let openApp: (ProviderID?) -> Void
     private var item: NSStatusItem?
     private let popover = NSPopover()
     private var cancellables: Set<AnyCancellable> = []
 
-    init(model: AppModel, openApp: @escaping () -> Void) {
+    init(model: AppModel, openApp: @escaping (ProviderID?) -> Void) {
         self.model = model
         self.openApp = openApp
         super.init()
         popover.behavior = .transient
         popover.animates = false
-        popover.contentViewController = NSHostingController(rootView: MenuBarView().environmentObject(model))
+        let view = MenuBarView(openProvider: { [weak self] id in
+            self?.popover.performClose(nil)
+            openApp(id)
+        })
+        popover.contentViewController = NSHostingController(rootView: view.environmentObject(model))
 
         // Redraw the ring after model changes (objectWillChange fires before the change lands).
         model.objectWillChange
@@ -144,6 +183,18 @@ final class StatusItemController: NSObject {
         }
     }
 
+    /// Shows the popover under the menu bar item; false when the item is hidden.
+    @discardableResult
+    func showPopover() -> Bool {
+        guard let button = item?.button else { return false }
+        if !popover.isShown {
+            NSApp.activate(ignoringOtherApps: true)
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            popover.contentViewController?.view.window?.makeKey()
+        }
+        return true
+    }
+
     @objc private func clicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
         let isRightClick = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
@@ -172,7 +223,11 @@ final class StatusItemController: NSObject {
         item?.menu = nil
     }
 
-    @objc private func openFromMenu() { openApp() }
+    @objc private func openFromMenu() { openApp(nil) }
+
+    #if DEBUG
+    var popoverWindow: NSWindow? { popover.contentViewController?.view.window }
+    #endif
 }
 
 /// The menu bar ring for the favorite provider's primary meter: the ring is the time left until the limit resets
@@ -206,3 +261,32 @@ enum MenuBarIcon {
         return image
     }
 }
+
+#if DEBUG
+/// Debug builds only: `USAIGE_SNAPSHOT_DIR=<dir> Usaige --demo` draws the window and the popover into PNGs (the
+/// app draws itself, so no screen-recording permission is needed). Used for design reviews.
+@MainActor
+enum Snapshot {
+    static func write(_ window: NSWindow?, statusItem: StatusItemController, to dir: URL) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let window {
+            window.setContentSize(NSSize(width: 560, height: Double(ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_HEIGHT"] ?? "") ?? 1500))
+            window.layoutIfNeeded()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                save(window.contentView, to: dir.appendingPathComponent("window.png"))
+                statusItem.showPopover()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                    save(statusItem.popoverWindow?.contentView, to: dir.appendingPathComponent("popover.png"))
+                    NSApp.terminate(nil)
+                }
+            }
+        }
+    }
+
+    static func save(_ view: NSView?, to url: URL) {
+        guard let view, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+    }
+}
+#endif

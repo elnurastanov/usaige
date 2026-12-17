@@ -5,28 +5,82 @@ use usaige_core::{MeterUnit, UsageSnapshot};
 
 /// Providers Usaige knows. The serialized name is the core's provider id.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum ProviderId {
     Anthropic,
     Cursor,
+    Codex,
+    Copilot,
+    Gemini,
+    #[serde(rename = "openrouter")]
+    OpenRouter,
+    ClaudeApi,
+    OpenaiApi,
 }
 
 impl ProviderId {
-    pub const ALL: [ProviderId; 2] = [ProviderId::Anthropic, ProviderId::Cursor];
+    /// In the order of the window: subscriptions, then pay-as-you-go.
+    pub const ALL: [ProviderId; 8] = [
+        ProviderId::Anthropic,
+        ProviderId::Cursor,
+        ProviderId::Codex,
+        ProviderId::Copilot,
+        ProviderId::Gemini,
+        ProviderId::OpenRouter,
+        ProviderId::ClaudeApi,
+        ProviderId::OpenaiApi,
+    ];
 
     pub fn display_name(self) -> &'static str {
         match self {
             ProviderId::Anthropic => "Claude",
             ProviderId::Cursor => "Cursor",
+            ProviderId::Codex => "Codex",
+            ProviderId::Copilot => "Copilot",
+            ProviderId::Gemini => "Gemini",
+            ProviderId::OpenRouter => "OpenRouter",
+            ProviderId::ClaudeApi => "Claude API",
+            ProviderId::OpenaiApi => "OpenAI API",
         }
     }
 
-    fn from_core(id: &str) -> Option<Self> {
-        match id {
-            "anthropic" => Some(ProviderId::Anthropic),
-            "cursor" => Some(ProviderId::Cursor),
-            _ => None,
+    /// The core's provider id (also the secret store account for a pasted key).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProviderId::Anthropic => "anthropic",
+            ProviderId::Cursor => "cursor",
+            ProviderId::Codex => "codex",
+            ProviderId::Copilot => "copilot",
+            ProviderId::Gemini => "gemini",
+            ProviderId::OpenRouter => "openrouter",
+            ProviderId::ClaudeApi => "claude_api",
+            ProviderId::OpenaiApi => "openai_api",
         }
+    }
+
+    pub(crate) fn from_core(id: &str) -> Option<Self> {
+        ProviderId::ALL.into_iter().find(|p| p.as_str() == id)
+    }
+
+    /// Billed by use (the "Pay-as-you-go" section): the headline is money spent, not a percent.
+    pub fn is_pay_as_you_go(self) -> bool {
+        matches!(
+            self,
+            ProviderId::OpenRouter | ProviderId::ClaudeApi | ProviderId::OpenaiApi
+        )
+    }
+
+    /// Connected with a key the user pastes into Usaige.
+    pub fn uses_pasted_key(self) -> bool {
+        self.is_pay_as_you_go() || self == ProviderId::Copilot
+    }
+
+    /// Has a budget the user sets in Usaige (Copilot: the plan's monthly AI credits).
+    pub fn has_budget(self) -> bool {
+        matches!(
+            self,
+            ProviderId::ClaudeApi | ProviderId::OpenaiApi | ProviderId::Copilot
+        )
     }
 }
 
@@ -87,8 +141,12 @@ impl StoredUsage {
         }
     }
 
-    /// The meter that matters most: Claude's 5-hour session, Cursor's included usage (the core lists it first).
+    /// The meter that matters most: Claude's 5-hour session, Cursor's included usage, spend this month (the core
+    /// lists it first).
     pub fn primary_meter(&self) -> Option<&StoredMeter> {
+        if self.provider.is_pay_as_you_go() {
+            return self.meters.first();
+        }
         self.meters
             .iter()
             .find(|m| m.used_percent.is_some())
@@ -138,6 +196,24 @@ pub struct ProviderState {
     pub error: Option<String>,
     pub favorite: bool,
     pub collapsed: bool,
+    /// Subscriptions or pay-as-you-go (the window's two sections).
+    pub pay_as_you_go: bool,
+    /// Connect asks for a pasted key.
+    pub uses_key: bool,
+    pub has_budget: bool,
+    /// The user's monthly budget in cents.
+    pub budget: Option<f64>,
+    /// This provider's own alerts switch.
+    pub alerts: bool,
+    /// The highest alert sent in the current window: level (80 or 95) and when (unix seconds).
+    pub last_alert: Option<LastAlert>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastAlert {
+    pub level: u8,
+    pub at: i64,
 }
 
 /// Everything the window shows; sent with every change (`state` event).
@@ -149,6 +225,13 @@ pub struct View {
     pub last_refresh: Option<i64>,
     pub refreshing: bool,
     pub show_in_tray: bool,
+    /// Usage alerts at 80 / 95 % (SPEC §3.5): the global switch and sound at 95 %.
+    pub alerts_enabled: bool,
+    pub alert_sound: bool,
+    /// Started with `--demo`: sample data, nothing fetched or saved.
+    pub demo: bool,
+    /// The provider the window should scroll to (popover row clicked), once.
+    pub focus: Option<ProviderId>,
     pub version: &'static str,
     pub platform: &'static str,
 }

@@ -2,14 +2,16 @@
 
 # Usaige
 
-**Your AI subscription limits, at a glance.** Usaige shows how much of your Claude and Cursor plans you have used —
-session, weekly and monthly limits and when they reset — in the macOS menu bar and widgets, and in the Windows and
-Linux tray. Android comes after the desktop 1.0.
+**Your AI limits and spend, at a glance.** Usaige shows how much of your AI plans you have used — session, weekly
+and monthly limits and when they reset — and what your pay-as-you-go APIs cost this month, in the macOS menu bar and
+widgets, and in the Windows and Linux tray. Alerts at 80 % and 95 %. Android comes after the desktop 1.0.
 
-- 🔒 **Private by design.** Claude usage comes from your own Claude Code, which keeps its own sign-in. Cursor
-  signs in in your browser and gives Usaige its own API key, which you can see and revoke in your Cursor dashboard.
-  Usaige never sees your password, never signs in as another app, never reads other apps' data, and talks only to
-  the provider. No server, no account, no analytics.
+- 🔒 **Private by design.** Claude, Codex and Gemini usage comes from your own Claude Code, Codex CLI and
+  Antigravity CLI, which keep their own sign-in. Cursor signs in in your browser and gives Usaige its own API key,
+  which you can see and revoke in your Cursor dashboard. API keys you paste stay in your Keychain (Credential
+  Manager / keyring on Windows and Linux) and go only to their provider. Usaige never sees your password, never
+  signs in as another app, never reads other apps' data, and talks only to the provider. No server, no account, no
+  analytics.
 - 🧩 **Grouped by provider.** Menu bar dropdown and widgets show each provider's meters side by side.
 - 🖥️ **Native.** macOS menu bar app (AppKit + SwiftUI) with a sandboxed WidgetKit widget, universal (Apple Silicon
   and Intel).
@@ -20,8 +22,16 @@ Linux tray. Android comes after the desktop 1.0.
 |---|---|
 | Claude (Pro / Max / Team) | 5-hour session and weekly limits (plus Opus/Sonnet weekly and extra usage when your plan has them) |
 | Cursor | Included plan usage, Auto / API model usage, on-demand spend, billing-cycle reset |
+| Codex (ChatGPT plans) | 5-hour and weekly limits, from your Codex CLI |
+| GitHub Copilot | AI credits this month against your plan's allowance (fine-grained token with "Plan" read) |
+| Gemini (Google AI plans) | Plan quotas from your Antigravity CLI (`agy usage`) |
+| OpenRouter | Spend against the key's limit, free requests today, this month (API key) |
+| Claude API | Spend this month and today, against your budget (Anthropic Admin key) |
+| OpenAI API | Spend this month and today, against your budget (OpenAI Admin key) |
 
-More providers (OpenAI / Codex, GitHub Copilot, Gemini, OpenRouter) are planned — see [SPEC.md](SPEC.md).
+Codex, Copilot, Gemini and the pay-as-you-go providers are new in 0.4 and built from the providers' documentation;
+see [SPEC.md §6](SPEC.md#6-providers) for what has not been checked against a live account yet. Debug builds
+started with `--demo` show every provider with sample data.
 
 > These are not stable public APIs (Claude Code's usage request is marked experimental), so a provider change can
 > break a provider until Usaige is updated.
@@ -51,6 +61,8 @@ Then click **Connect** next to a provider and add the **AI usage** widget from t
    - **Claude** needs [Claude Code](https://claude.com/claude-code) installed. If it is signed in, Connect is
      instant; otherwise Claude Code's own sign-in opens in your browser.
    - **Cursor** opens Cursor's login in your browser.
+   - **Codex** needs the Codex CLI, **Gemini** the Antigravity CLI (1.5.22+), each signed in.
+   - **Copilot, OpenRouter, Claude API, OpenAI API**: paste a key (and optionally a monthly budget).
 
 ## Build from source
 
@@ -107,4 +119,5 @@ Issues and pull requests are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 GPL-3.0-only — see [LICENSE](LICENSE). The Usaige name and logo are not covered by the license; forks must use a
 different name.
 
-Not affiliated with Anthropic or Cursor.
+Not affiliated with Anthropic, Cursor, OpenAI, GitHub, Google or OpenRouter. Provider logos from
+[Simple Icons](https://simpleicons.org) (CC0; the GitHub Copilot mark under MIT).

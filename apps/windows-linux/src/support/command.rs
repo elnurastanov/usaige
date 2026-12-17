@@ -1,4 +1,4 @@
-//! Runs a command-line program (the user's Claude Code) and collects its output.
+//! Runs a command-line program (the user's Claude Code, Codex or Antigravity CLI) and collects its output.
 //!
 //! No shell: the program and its arguments come from the core. Cancelling (dropping) a run kills the program.
 
@@ -39,6 +39,8 @@ pub struct Run<'a> {
     pub timeout: Duration,
     /// When this turns true for the output so far, the program is stopped and the output returned as a success.
     pub is_done: Option<fn(&str) -> bool>,
+    /// Also collect what the program writes to stderr (appended after stdout), for CLIs that report there.
+    pub include_errors: bool,
 }
 
 impl Run<'_> {
@@ -54,7 +56,11 @@ impl Run<'_> {
                 Stdio::null()
             })
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(if self.include_errors {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .kill_on_drop(true);
         if let Some(dir) = self.working_dir {
             cmd.current_dir(dir);
@@ -76,6 +82,13 @@ impl Run<'_> {
             let _ = pipe.flush().await;
         }
         let mut stdout = child.stdout.take().expect("stdout is piped");
+        let errors = child.stderr.take().map(|mut pipe| {
+            tokio::spawn(async move {
+                let mut text = Vec::new();
+                let _ = pipe.read_to_end(&mut text).await;
+                text
+            })
+        });
 
         let deadline = sleep_until(Instant::now() + self.timeout);
         let grace = sleep(Duration::from_secs(365 * 86_400));
@@ -88,6 +101,14 @@ impl Run<'_> {
         loop {
             if closed {
                 if let Some(code) = exit {
+                    if let Some(task) = errors {
+                        if let Ok(Ok(text)) =
+                            tokio::time::timeout(Duration::from_secs(1), task).await
+                        {
+                            out.push(b'\n');
+                            out.extend_from_slice(&text);
+                        }
+                    }
                     return Ok(Output {
                         exit_code: code,
                         stdout: String::from_utf8_lossy(&out).into_owned(),
@@ -167,6 +188,7 @@ mod tests {
             working_dir: None,
             timeout: Duration::from_secs(5),
             is_done: None,
+            include_errors: false,
         }
         .output()
         .await
@@ -185,11 +207,35 @@ mod tests {
             working_dir: None,
             timeout: Duration::from_secs(5),
             is_done: Some(|s| s.contains("DONE")),
+            include_errors: false,
         }
         .output()
         .await
         .unwrap();
         assert!(out.stdout.contains("first"));
+    }
+
+    #[tokio::test]
+    async fn includes_errors_when_asked() {
+        let args = sh("echo out; echo err >&2; exit 1");
+        let out = Run {
+            program: Path::new("/bin/sh"),
+            args: &args,
+            input: None,
+            working_dir: None,
+            timeout: Duration::from_secs(5),
+            is_done: None,
+            include_errors: true,
+        }
+        .output()
+        .await
+        .unwrap();
+        assert_eq!(out.exit_code, 1);
+        assert!(
+            out.stdout.contains("out") && out.stdout.contains("err"),
+            "{}",
+            out.stdout
+        );
     }
 
     #[tokio::test]
@@ -202,6 +248,7 @@ mod tests {
             working_dir: None,
             timeout: Duration::from_millis(200),
             is_done: None,
+            include_errors: false,
         }
         .output()
         .await;
@@ -217,6 +264,7 @@ mod tests {
             working_dir: None,
             timeout: Duration::from_secs(1),
             is_done: None,
+            include_errors: false,
         }
         .output()
         .await;

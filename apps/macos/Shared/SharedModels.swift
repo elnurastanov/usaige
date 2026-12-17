@@ -2,10 +2,18 @@ import Foundation
 import os
 import SwiftUI
 
-/// Providers Usaige knows. The raw value is the core's provider id.
+/// Providers Usaige knows. The raw value is the core's provider id. Order = order of the cards.
 enum ProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
+    // Subscriptions: plan limits, read through the provider's own tool or login.
     case anthropic
     case cursor
+    case codex
+    case copilot
+    case gemini
+    // Pay-as-you-go: spend, read with a key the user pastes.
+    case openrouter
+    case claudeAPI = "claude_api"
+    case openaiAPI = "openai_api"
 
     var id: String { rawValue }
 
@@ -13,22 +21,54 @@ enum ProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .anthropic: "Claude"
         case .cursor: "Cursor"
+        case .codex: "Codex"
+        case .copilot: "Copilot"
+        case .gemini: "Gemini"
+        case .openrouter: "OpenRouter"
+        case .claudeAPI: "Claude API"
+        case .openaiAPI: "OpenAI API"
         }
     }
 
-    /// Brand colour for logos, rings and bars. Cursor's brand is monochrome, so it follows the text colour.
+    /// Pay-as-you-go cards are listed under their own heading and connect with a pasted key.
+    var isPayAsYouGo: Bool {
+        switch self {
+        case .openrouter, .claudeAPI, .openaiAPI: true
+        default: false
+        }
+    }
+
+    /// Connects with a key or token the user pastes (Copilot too: a GitHub token).
+    var usesPastedKey: Bool { isPayAsYouGo || self == .copilot }
+
+    /// Whether the card offers a budget (OpenRouter's own key limit plays that part).
+    var hasBudget: Bool {
+        switch self {
+        case .claudeAPI, .openaiAPI, .copilot: true
+        default: false
+        }
+    }
+
+    /// Brand colour for logos, rings and bars. Monochrome brands follow the text colour.
     var brandColor: Color {
         switch self {
-        case .anthropic: Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255) // Claude orange #D97757
-        case .cursor: .primary
+        case .anthropic, .claudeAPI: Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255) // Claude orange #D97757
+        case .cursor, .codex, .openaiAPI: .primary
+        case .copilot: Color(red: 0x6E / 255, green: 0x40 / 255, blue: 0xC9 / 255) // #6E40C9
+        case .gemini: Color(red: 0x1A / 255, green: 0x73 / 255, blue: 0xE8 / 255) // #1A73E8
+        case .openrouter: Color(red: 0x52 / 255, green: 0x54 / 255, blue: 0xD8 / 255) // #5254D8
         }
     }
 
     /// Logo in `Shared/Assets.xcassets` (template image, tinted by the view).
     var iconName: String {
         switch self {
-        case .anthropic: "ProviderAnthropic"
+        case .anthropic, .claudeAPI: "ProviderAnthropic"
         case .cursor: "ProviderCursor"
+        case .codex, .openaiAPI: "ProviderOpenAI"
+        case .copilot: "ProviderCopilot"
+        case .gemini: "ProviderGemini"
+        case .openrouter: "ProviderOpenRouter"
         }
     }
 }
@@ -67,8 +107,14 @@ struct StoredProviderUsage: Codable, Hashable, Identifiable, Sendable {
 
     var id: ProviderID { provider }
 
-    /// The meter that matters most: Claude's 5-hour session, Cursor's included usage (the core lists it first).
+    /// The meter that matters most: Claude's 5-hour session, Cursor's included usage, this month's spend (the core
+    /// lists it first).
     var primaryMeter: StoredMeter? { meters.first { $0.usedPercent != nil } ?? meters.first }
+
+    /// The meter closest to its limit, for one-line rows; the primary meter when none has a percent.
+    var closestToLimit: StoredMeter? {
+        meters.filter { $0.usedPercent != nil }.max { ($0.usedPercent ?? 0) < ($1.usedPercent ?? 0) } ?? primaryMeter
+    }
 }
 
 /// The file the app writes and the widget reads.

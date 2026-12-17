@@ -1,12 +1,14 @@
 # Usaige — Specification
 
 Usaige shows how much of your AI subscriptions you have used — session, weekly and monthly limits and when they
-reset — in the macOS menu bar and widgets and in the Windows and Linux tray; Android comes later.
+reset — and what pay-as-you-go APIs cost this month, in the macOS menu bar and widgets and in the Windows and Linux
+tray; Android comes later.
 
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
-- Status: **v0.3.0: macOS (M1), Windows and Linux (M4); M2 landing page live; next: M3 (more providers, 0.4)**
+- Status: **v0.3.0: macOS (M1), Windows and Linux (M4); M2 landing page live; M3 (more providers, spend, alerts)
+  built on branch `m3-providers`, not released yet (0.4.0)**
 
 ## 1. Goals
 
@@ -24,7 +26,7 @@ Non-goals (for now): team dashboards, historical analytics, cost optimisation ad
 |---|---|---|
 | **M1 — macOS MVP** | 0.1.x | Menu bar + widget + providers window; Anthropic (Claude) and Cursor |
 | M2 — Landing page | (website) | Product page with screenshots, install steps and download links to GitHub Releases; no new app version |
-| M3 — More providers | 0.4.x | OpenAI (ChatGPT/Codex), GitHub Copilot, Gemini, OpenRouter; alerts at 80/95% |
+| M3 — More providers | 0.4.x | Codex (ChatGPT plans), GitHub Copilot, Gemini (Google AI plans), OpenRouter; pay-as-you-go spend (Claude API, OpenAI API, OpenRouter) with pasted keys; alerts at 80/95% (§3.5, §6.3–6.9) |
 | M4 — Windows & Linux | 0.3.x | Tray apps (Tauri) on the same Rust core; `.exe`, `.deb`, `.rpm`, `.AppImage` (§4.4) |
 | M5 — 1.0 (desktop) | 1.0.0 | Polish, stability, docs |
 | M6 — Android (last) | 1.1.x | Kotlin app + home-screen widget (Glance); shows usage shared from the user's computer (LAN / Tailscale pairing) — the phone never signs in to providers; `.apk` + Google Play |
@@ -47,9 +49,18 @@ only when every app is at X.Y.Z.
 - **Show in menu bar** switch above the provider list (one small switch for the whole app, default on), with the
   line "Icon shows your favorite provider's usage" under the title, beside the icon. Off removes Usaige from the
   menu bar; the window and widgets keep working.
+- Tagline "Your AI limits and spend in one place." (demo mode: "Demo: sample data, nothing is fetched.", §10).
+- **Usage alerts** box under the menu bar switch: **Usage alerts** (all providers; "Each card also has its own
+  Alerts switch") and **Sound at 95%** ("The 80% alert is always silent"), both default on (§3.5).
+- The cards come in two sections: **Subscriptions** (Claude, Cursor, Codex, Copilot, Gemini) and
+  **Pay-as-you-go** (OpenRouter, Claude API, OpenAI API). The list scrolls; a provider can be scrolled to (a
+  popover row or an alert opens the window at its card).
 - One card per provider: logo, name, plan badge and favorite star (when connected), all in the provider's colour
-  (Claude: orange `#D97757`; Cursor: monochrome, follows the text colour). No description or status
-  text — the button shows the state:
+  (Claude and Claude API: orange `#D97757`; Cursor, Codex and OpenAI API: monochrome, follows the text colour;
+  Copilot `#6E40C9`; Gemini `#1A73E8`; OpenRouter `#5254D8`). No links to provider consoles. Connected cards have a
+  small **Alerts** switch (bell) before the button, greyed out while Usage alerts is off. After an alert in the
+  current window the card shows "80% alert sent at 14:05. Next alert at 95%." (amber) or "95% alert sent at …"
+  (red). No description or status text — the button shows the state:
   - **Connect** (plain button) = not connected. Claude: instant when Claude Code is signed in, otherwise Claude
     Code's own sign-in opens in the browser. Cursor: Cursor's login opens in the browser (§5). While waiting:
     spinner, "Finish in your browser…" and **Cancel**.
@@ -57,11 +68,22 @@ only when every app is at X.Y.Z.
     forgets Usaige's key on this Mac. The provider account is untouched.
   - When a provider ends the sign-in (Claude Code signed out, Cursor key expired or deleted), the card goes back to
     **Connect** with a note.
+  - Codex and Gemini work like Claude: through the user's own CLI (§6.3, §6.5). Copilot, OpenRouter, Claude API
+    and OpenAI API: **Connect** opens a sheet to paste a key (secure field), with "Kept in your Keychain on this
+    Mac and sent only to <host>." (Windows: Credential Manager; Linux: your keyring) and, for providers with a
+    budget, a budget field ($). The key is checked by reading usage with it before it is kept; a refusal shows
+    in the sheet. **Disconnect** forgets Usaige's copy; the key stays valid at the provider.
+  - Budget cards (Claude API, OpenAI API, Copilot) end with a line and **Edit budget**: "Budget is yours, set in
+    Usaige. Data runs a few minutes behind." / "No budget: dollars spent only, no alerts." (Copilot: "Allowance
+    is yours, set in Usaige. 1 AI credit = 1¢." / "Set your plan's monthly AI credits to see the share used and
+    get alerts.").
 - Connected cards show the essential data in the provider's colour: a ring with the primary meter (Claude: 5-hour
-  session; Cursor: included usage), its reset time, and the other meters as bars. Any meter ≥ 90 % turns red.
+  session; Cursor: included usage; pay-as-you-go: this month's spend), its reset time, and the other meters as
+  bars. Plans show percents; pay-as-you-go shows dollars ("$42" in the ring, "$42.18 of $100.00" under it), with a
+  ring only against a budget or key limit. Meters turn amber at 80 % and red at 95 % (§3.4).
 - Cards are **collapsible**: a chevron at the right of a connected card hides its meters; the collapsed card shows
   just the primary meter's % next to the button. Errors stay visible. Remembered per provider (`collapsed.<id>`).
-- Layout: header, menu bar switch and the "Providers" title stay fixed; only the list of cards scrolls.
+- Layout (macOS): header, settings and the footer stay fixed; the sections and cards scroll.
 - **Favorite** (star): exactly one connected provider (default: the first connected one). It drives the menu bar
   ring and the small widget, and is listed first in the menu and the medium/large widgets.
 - Footer: "Usage updated <relative time> · refreshes every 5 min" and **Refresh now** (fetches all connected
@@ -76,8 +98,12 @@ only when every app is at X.Y.Z.
   primary meter. The **ring is the time left until that limit resets** (full right after a reset, empty at the
   reset; redrawn every minute); the **number in the middle is the usage percent**. Without a known window length the
   ring falls back to the usage percent. Tooltip: "Used 54%, resets in 2h 10m". Gauge icon while nothing is connected.
-- **Left click:** usage popover (320 pt): header with refresh; one section per connected provider, favorite first
-  (logo, name, plan badge, meters); errors in orange; footer with the last update time. No buttons in the footer.
+- **Left click:** usage popover (320 pt wide, at most 520 pt or 70 % of the screen tall; the list scrolls past
+  that): header with refresh; the **favorite** in full (logo, name, plan badge, star, every meter, "80% alert
+  sent" when one fired), then **one line per other connected provider**: logo, name, a bar and the value of the
+  meter closest to its limit (labelled under the name when it isn't the provider's usual one, e.g. "Weekly");
+  "Needs attention" on an error. Clicking a line opens the window at that provider's card. Footer with the last
+  update time. No buttons in the footer.
 - **Right click** (or control-click): menu with **Open Usaige**, then **Quit Usaige**.
 - With nothing connected: "Right-click the menu bar icon, choose Open Usaige, then click Connect next to a provider."
 
@@ -90,9 +116,27 @@ only when every app is at X.Y.Z.
 - "Open Usaige and connect a provider" when empty; "Needs attention" when a provider has an error.
 
 ### 3.4 Meters
-- Colour: the provider's brand colour; any meter ≥ 90 % turns red. Unknown percent: grey.
+- Colour: the provider's brand colour; **amber (`#C2580C`, dark mode `#FB923C`) at ≥ 80 %, red at ≥ 95 %**
+  (also the menu bar / tray ring). Unknown percent: grey; spend without a budget: plain text colour.
+- Headline value: percent for plan limits; dollars for pay-as-you-go ("$42.18"); the amount when there is no
+  percent.
 - Percent with one decimal below 10 % when fractional ("3.5%"), else whole numbers.
 - Money in USD from cents; request counts as integers; countdown as "4h 12m" / "2d 5h".
+
+### 3.5 Usage alerts (M3)
+- System notifications when a meter crosses **80 %** (silent) and **95 %** (with the system sound, unless **Sound
+  at 95%** is off). Title "Claude · Session (5h) at 80%" or "Claude API at 95% of budget"; body "Resets in 1h 12m."
+  or "$95.10 of $100.00 this month. Resets in 6d 2h."
+- Every meter with a percent counts: plan limits, and spend against a budget or a key limit. Spend without a
+  budget never alerts.
+- **Once per level per reset window.** Jumping from 70 % to 96 % sends only the 95 % alert. A new window (the reset
+  time moved on by more than 10 minutes, or the old one passed) re-arms both; a meter without a reset time re-arms
+  below 75 %. The logic is the core's `check_alerts`; the apps keep its marks (macOS: `alerts.marks` in
+  UserDefaults; Windows/Linux: `alerts.json`) and call it after every reading, also while alerts are off, so
+  turning them on later doesn't fire for an old crossing.
+- Shown only when **both** the global **Usage alerts** switch and the provider's own **Alerts** switch are on.
+- Clicking the notification opens the menu bar popover (macOS) / the providers window at that provider
+  (Windows, Linux). macOS asks for notification permission at launch while alerts are on.
 
 ## 4. Architecture
 
@@ -141,9 +185,15 @@ Data model:
 - Running `claude`: found in the usual install folders (`~/.local/bin`, `/opt/homebrew/bin`, …) or via the
   login shell's `command -v claude`; started with PATH extended by those folders, in an empty temp folder.
 - HTTP (Cursor): ephemeral `URLSession`, no cookie storage, no cache, redirects refused, https only, 20 s timeout.
-- Secrets: Usaige's Cursor API key in a generic-password Keychain item (service `app.usaige`, account
-  `cursor`, `AfterFirstUnlockThisDeviceOnly`).
-- Provider logos: `Shared/Assets.xcassets`, template SVGs from Simple Icons (CC0), tinted like text.
+- Secrets: generic-password Keychain items (service `app.usaige`, `AfterFirstUnlockThisDeviceOnly`): Usaige's
+  Cursor API key (account `cursor`) and the keys the user pasted (account = provider id: `copilot`, `openrouter`,
+  `claude_api`, `openai_api`; Copilot's item also keeps the GitHub login).
+- Settings in UserDefaults: `alerts.enabled`, `alerts.sound95`, `alerts.<id>`, `budget.<id>` (cents),
+  `alerts.marks` / `alerts.times` (§3.5).
+- Running CLIs (`claude`, `codex`, `agy`): the same search (also `~/.antigravity/bin`), each in its own empty
+  temp folder.
+- Provider logos: `Shared/Assets.xcassets`, template SVGs from Simple Icons (CC0; the GitHub Copilot mark is MIT in
+  Simple Icons), tinted like text.
 
 ### 4.4 Windows & Linux specifics (M4)
 - Tauri 2 app in `apps/windows-linux` (crate `usaige-desktop`, binary `usaige`), using `usaige-core` directly as a
@@ -200,12 +250,23 @@ Data model:
 - No widgets on Windows and Linux.
 - Files: `%LOCALAPPDATA%\app.usaige\` (Windows; the app itself installs to `%LOCALAPPDATA%\Usaige\`),
   `~/.config/usaige/` (Linux): `settings.json` (connected
-  providers, favorite, collapsed cards, Show in tray), `usage.json` (last usage, shown at the next launch) and
+  providers, favorite, collapsed cards, Show in tray, alert switches, budgets in cents), `usage.json` (last usage,
+  shown at the next launch), `alerts.json` (which alerts fired in each meter's window, §3.5) and
   `usaige.log` (Usaige's info, warning and error messages and panics, so a crash can be reported; Windows release
   builds have no console; started afresh past 256 KB). Owner-only on Linux (`0600` files in a `0700` folder).
-- Secrets: Usaige's Cursor key in Windows Credential Manager or the Linux Secret Service (GNOME Keyring, KWallet,
-  KeePassXC), service `app.usaige`, account `cursor`. Linux without a Secret Service (common with tiling window
-  managers): an owner-only file `~/.config/usaige/cursor-key.json` instead, like an SSH key.
+- Secrets: Usaige's Cursor key and the pasted keys in Windows Credential Manager or the Linux Secret Service
+  (GNOME Keyring, KWallet, KeePassXC), service `app.usaige`, account `cursor` or the provider id (`copilot`,
+  `openrouter`, `claude_api`, `openai_api`). Linux without a Secret Service (common with tiling window managers):
+  owner-only files `~/.config/usaige/<account>-key.json` instead, like an SSH key.
+- Alerts (§3.5): Linux through the freedesktop Notifications service (`notify-rust` over the same zbus; sound
+  hint `message-new-instant` at 95 %, `suppress-sound` at 80 %; the default action opens the window at the
+  provider). Windows: toasts (`tauri-winrt-notification`) under the app id `app.usaige`, which the installer puts
+  on the Start menu shortcut; a click while the toast is up opens the window at the provider (no click handling
+  from Action Center after Usaige restarted).
+- Popover: at most 520 px or 70 % of the screen tall; past that the list scrolls (§3.2). Tray ring amber at 80 %,
+  red at 95 %.
+- `codex` and `agy` are found like `claude` (below; also `~/.antigravity/bin`), each run in its own empty temp
+  folder.
 - Running `claude`: known install folders (Windows `%USERPROFILE%\.local\bin\claude.exe`,
   `%APPDATA%\npm\claude.cmd`; Linux `~/.local/bin`, `~/.claude/local`, `/usr/local/bin`, `/usr/bin`, `~/.bun/bin`,
   `~/.npm-global/bin`, `~/.volta/bin`), then PATH, then (Linux) the login shell's `command -v claude` (nvm and
@@ -225,7 +286,10 @@ Rules (hard requirements):
 - **Never sign in as another app** (no borrowed client ids, redirect URIs, user agents or client-type headers).
 - **Never read other apps' credentials** (Keychain items, files, databases).
 - No Usaige server, no analytics, no crash reporting. Stored on the computer only: usage numbers, plan name and account
-  email (`usage.json`), and Usaige's own Cursor key (Keychain; on Windows/Linux see §4.4).
+  email (`usage.json`), Usaige's own Cursor key and the keys the user pasted into Usaige (Keychain; on
+  Windows/Linux see §4.4). A pasted key is sent only to its provider's API host.
+- CLIs Usaige drives (Claude Code, Codex, Antigravity) are the user's own, unmodified, and keep their own
+  sign-in. Usaige introduces itself as `usaige` where a protocol asks for a client name.
 
 ### 5.1 Claude — through the user's Claude Code
 - **Status:** `claude auth status --json` → `loggedIn`.
@@ -265,6 +329,11 @@ Hardening:
 
 ## 6. Providers
 
+Fixture provenance (M3, `core/tests/fixtures/`): **docs** = copied from the provider's documentation;
+**constructed** = written from the documented schema or field list, not captured from a live account; **guessed**
+= the format isn't documented, the parser is lenient; **live** = captured from a real account. See "Unverified
+live" in each section.
+
 ### 6.1 Anthropic (Claude Pro / Max / Team) — via Claude Code `get_usage`
 - `rate_limits` → meters: `five_hour` → "Session (5h)", `seven_day` → "Weekly", `seven_day_opus` /
   `seven_day_sonnet` → "Weekly · Opus/Sonnet", `extra_usage` (only when `is_enabled`) → "Extra usage".
@@ -278,12 +347,83 @@ Hardening:
   "On-demand" / "Team on-demand"; reset = `billingCycleEnd`, window = `billingCycleEnd − billingCycleStart` (ms).
 - Plan from `GetPlanInfo` → `planInfo.planName`; account = email from sign-in.
 
-### 6.3 Adding a provider (M3+)
-1. Core: parsers with fixture tests.
+### 6.3 Codex (ChatGPT plans) — via the user's Codex CLI
+- **Status / Connect:** `codex login status` (exit code 0 = signed in; it writes to stderr). Connect runs the
+  unmodified `codex login`, which opens the browser (5 min limit, **Cancel** stops it).
+- **Usage:** `codex app-server` (newline-delimited JSON-RPC over stdio, no `jsonrpc` field), run in an empty temp
+  folder: `initialize` (`clientInfo {name: "usaige", title: "Usaige", version}`), the `initialized`
+  notification, `account/read` (`refreshToken: false`), `account/rateLimits/read`; Usaige stops the server once
+  both answers are in (45 s limit). No prompt, no model call.
+- `rateLimits` / `rateLimitsByLimitId` → `primary` / `secondary` windows (`usedPercent`, `windowDurationMins`,
+  `resetsAt` unix seconds): 300 min → "Session (5h)", 10080 min → "Weekly", others by length; extra buckets
+  (e.g. GPT-5.3-Codex-Spark) → "<limitName> · <window>". Plan from `planType` (plus, pro, team, …), account =
+  `email`. An API-key login has no plan limits → Connect with a note.
+- Answers come in any order (live: the limits before the account), with notifications in between; Usaige waits
+  for both answers. A free plan (December 2026) has one window of 43,200 min → "Monthly"; `resetsAt` is unix
+  seconds; sending `initialized` right after `initialize` works.
+- Fixtures: `codex_app_server.jsonl` constructed from the TypeScript schema in the Codex repository
+  (`codex-rs/app-server-protocol/schema/typescript`), with Plus-style 5-hour and weekly windows;
+  `codex_app_server_free_live.jsonl` **live** (Codex CLI 0.178.0, free ChatGPT account; email and ids replaced).
+  Unverified live: paid plans' windows and extra buckets.
+
+### 6.4 GitHub Copilot — a pasted fine-grained token
+- Since June 2026 Copilot plans meter **AI Credits** (1 credit = $0.01), resetting on the 1st at 00:00 UTC; Pro
+  1,500, Pro+ 7,000, Max 20,000 credits a month; Free / Business / Enterprise have no per-user number.
+- **Connect:** paste a fine-grained personal access token with the account permission **Plan** (read). Usaige
+  reads `GET api.github.com/user` (login, kept with the key), then
+  `GET /users/{login}/settings/billing/ai_credit/usage?year&month` (`X-GitHub-Api-Version: 2026-03-10`).
+- `usageItems[]` summed: credits = `grossQuantity` when `unitType` names credits, else `grossAmount` × 100.
+  Meter "AI credits" (cents), reset next month 00:00 UTC.
+- The API doesn't report the plan's allowance: the user sets it (**budget**, default $15 = Pro). Plan badge from
+  the allowance (1,500 → Pro, 7,000 → Pro+, 20,000 → Max). 403 → "give the token Plan (read)"; 404 → "no Copilot
+  usage billed to this account".
+- Fixture `copilot_ai_credit_usage.json`: constructed from the documented response schema. Unverified live:
+  `unitType` values and amount units, the API version header.
+
+### 6.5 Gemini (Google AI plans) — via the user's Antigravity CLI
+- **Usage:** `agy usage --json` (Antigravity CLI 1.5.22+, signed in with Google), stdout and stderr read. Connect
+  checks that it answers; there is no Usaige sign-in (the CLI keeps its own). Gemini API (pay-as-you-go) billing
+  is not covered.
+- Answer: `{status: "SUCCESS", command: {name: "usage", data: {groups: [{name: "Gemini Models", buckets: [{id,
+  name: "Weekly Limit Remaining", window: "weekly", remaining_fraction, reset_time}]}]}}}` (models in a group
+  share the limit). Each bucket → a meter "<group without "Models"> · 5h | Weekly | Daily | Limit", used =
+  (1 − `remaining_fraction`) × 100. A status other than SUCCESS shows its `response` text (sign-in wording →
+  Connect). Other shapes still fall back to rows found by meaning.
+- A free account has one bucket ("Gemini · Weekly"); while unused its `reset_time` is now + 7 days and moves
+  with every call (fine for alerts: a mark's window end follows the meter, §3.5).
+- Fixture `antigravity_usage.json`: **live** (free Google account, CLI 1.5.32, December 2026). Unverified live:
+  paid tiers (more groups or a 5-hour window, plan name).
+
+### 6.6 OpenRouter — a pasted API key
+- `GET openrouter.ai/api/v1/key` (Bearer key) → `data`: `limit` / `limit_remaining` / `limit_reset` or
+  `effective_budget {limit_usd, spend_usd, resets_at, reset_interval}` → meter "Key limit" / "Budget" (dollars →
+  cents); `free_model_daily_requests {used, limit}` → "Free requests today" (requests; free keys or when used);
+  `usage_monthly` → "This month". Plan "Free tier" (`is_free_tier`) or "API key". The key's own limit is the
+  budget; Usaige sets none.
+- Fixtures: `openrouter_key.json` constructed from the documented field list (a key with a monthly limit);
+  `openrouter_key_free_live.json` **live** (a new free key, ids redacted): `limit` and `effective_budget.limit_usd`
+  are 0, which is no limit (no "Key limit" meter), and `free_model_daily_requests` is 50 a day. Unverified live:
+  a paid key with a limit.
+
+### 6.7 Claude API — a pasted Anthropic Admin key
+- `GET api.anthropic.com/v1/organizations/cost_report?starting_at=<month start>&bucket_width=1d&limit=31&page=`
+  (`x-api-key`, `anthropic-version: 2023-06-01`), up to 5 pages; `amount` is a decimal string in **cents**, USD
+  only. Daily buckets → the core's `spend_snapshot`: "This month" (against the user's optional budget; resets on
+  the 1st, UTC) and "Today". Plan badge "Admin key". 401/403 → "needs an Admin key".
+- Fixture `claude_api_cost_report.json`: **docs** (the example response). Unverified live: the auth header (the
+  docs' curl shows Bearer), whether the legacy endpoint stays.
+
+### 6.8 OpenAI API — a pasted OpenAI Admin key
+- `GET api.openai.com/v1/organization/costs?start_time=<unix month start>&bucket_width=1d&limit=31&page=` (Bearer),
+  up to 5 pages; `amount.value` in **dollars** (`currency: usd`). Same meters and budget as §6.7.
+- Fixture `openai_api_costs.json`: constructed from the documented example. Unverified live: amount units (dollars
+  inferred from the example).
+
+### 6.9 Adding a provider
+1. Core: parsers with fixture tests (note their provenance above); demo data in `core/src/demo.rs`.
 2. Apps: `ProviderID` case, a `UsageProvider` following §5 (drive the provider's own tool, or its public
-   third-party login / official API), logo in the asset catalog.
-3. SPEC: a §6 section with endpoints and field mapping.
-Prefer official APIs (e.g. OpenAI / Anthropic Admin API usage endpoints for pay-as-you-go accounts) where they exist.
+   third-party login / official API with a key the user pastes), logo in the asset catalog and `ui/common.js`.
+3. SPEC: a §6 section with endpoints, field mapping and what is unverified live.
 
 ## 7. Refresh policy
 - On launch, every 5 minutes (timer tolerance 30 s), on **Refresh**, and right after signing in.
@@ -402,6 +542,16 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   (Windows Credential Manager; Secret Service over zbus, shared with the tray).
 - Windows/Linux app: unit tests for the process runner, formatting, settings files, PKCE and the tray ring; an
   ignored live test reads usage from the computer's Claude Code.
+- **Demo mode (debug builds only; release builds ignore it):** start the app with `--demo` (or
+  `USAIGE_DEMO=1`): every provider shows the core's sample data
+  (`core/src/demo.rs`, built from the fixtures; times moved to the future), nothing is fetched, no keys are read
+  or deleted, nothing is written (settings, usage file, widget data, alert marks). Switches and budgets work in
+  memory. The demo starts with no alerts sent, so its sample meters (Claude 82 %, Codex 96 %, Copilot 88 %) send
+  real notifications once: the way to try alerts without accounts. macOS Debug builds also have
+  `USAIGE_SNAPSHOT_DIR` (saves the window and popover as PNGs and quits) for previews.
+- Cheapest real checks for M3: an OpenRouter free key and Antigravity CLI with a free Google account (both done,
+  December 2026); Codex with a free ChatGPT account (done); Copilot Free has no numeric allowance (credits
+  only).
 - Manual check per release: connect each provider, see meters in the window, menu bar ring and all widget sizes;
   Cancel and timeout leave the card on Connect; Disconnect forgets the provider; the menu bar switch hides and shows
   the menu bar item.
@@ -409,14 +559,14 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 ## 11. Open questions
 - Cursor: also offer pasting an existing API key (for teams that block key creation).
 - Launch at login (SMAppService) — likely an M1.x setting.
-- Notifications at 80 % / 95 % (M3).
-- Whether to offer API-key based providers (OpenAI/Anthropic Admin API) for pay-as-you-go users.
+- Gemini API (pay-as-you-go) billing: Google Cloud Billing needs a service account and BigQuery export; left out.
+- Copilot for organizations (Business / Enterprise billing endpoints) — not in M3.
 
 ## 12. License and brand
 - Code: **GPL-3.0-only**. Forks must stay open source under the GPL.
 - The "Usaige" name and logo are not covered by the license; forks must use a different name.
 - Brand colour: **#21A9B5**, an even blend of green `#22C55E` and blue `#3B82F6` (no gradients in the UI). App accent
-  colour (`AccentColor`): `#008994` in light mode, `#51CCD7` in dark mode. Red stays reserved for usage ≥ 90 %;
+  colour (`AccentColor`): `#008994` in light mode, `#51CCD7` in dark mode. Amber and red stay reserved for usage ≥ 80 % / ≥ 95 %;
   provider cards keep their own brand colours.
 - App icon: a progress bar bent into a "U", 90 % full, white on a `#21A9B5` → `#1B97A2` tile, with a gap (2 px at
   128 px) between bar and track. Icon Composer file `apps/macos/Usaige/AppIcon.icon`, drawn by

@@ -32,6 +32,8 @@ const INSET: f64 = 16.0;
 /// The panel's corner radius in logical pixels (the page draws it; Linux also blurs that shape).
 const RADIUS: i32 = if cfg!(windows) { 8 } else { 12 };
 
+/// The tallest the panel gets, in logical pixels.
+const MAX_HEIGHT: f64 = 520.0;
 /// The panel's height as the page last reported it, in logical pixels.
 static HEIGHT: Mutex<f64> = Mutex::new(240.0);
 
@@ -170,7 +172,7 @@ fn watch(window: WebviewWindow) {
 /// The page asks for the panel's height, so the popover has no empty space or scrollbar. Main thread.
 pub fn resize(app: &AppHandle, height: f64) {
     if let Some(w) = app.get_webview_window(POPOVER) {
-        let height = height.clamp(80.0, 640.0);
+        let height = height.clamp(80.0, max_height(Some(&w)));
         *HEIGHT.lock().unwrap() = height;
         let _ = w.set_size(LogicalSize::new(WIDTH + 2.0 * INSET, height + 2.0 * INSET));
         #[cfg(windows)]
@@ -197,6 +199,8 @@ pub struct Style {
     inset: f64,
     /// The panel's corner radius, in logical pixels.
     radius: i32,
+    /// The tallest the panel may be, in logical pixels.
+    max_height: f64,
     /// What is behind the panel is blurred (Linux compositor blur): the page may let it show.
     blur: bool,
     /// The desktop's colours and font (Linux), or `None` to follow light/dark only.
@@ -213,13 +217,24 @@ pub struct Theme {
 }
 
 /// Asked by the page when it loads and whenever the popover gains focus, so theme changes show up. Main thread.
+/// At most 520 pixels, or 70 % of the screen on a small one; the page scrolls the rest (SPEC §3.2).
+fn max_height(window: Option<&WebviewWindow>) -> f64 {
+    let screen = window
+        .and_then(|w| w.current_monitor().ok().flatten())
+        .map(|m| m.size().height as f64 / m.scale_factor() * 0.7)
+        .unwrap_or(MAX_HEIGHT);
+    MAX_HEIGHT.min(screen).max(240.0)
+}
+
 pub fn style(app: &AppHandle) -> Style {
+    let max_height = max_height(app.get_webview_window(POPOVER).as_ref());
     #[cfg(target_os = "linux")]
     {
         let window = app.get_webview_window(POPOVER);
         Style {
             inset: INSET,
             radius: RADIUS,
+            max_height,
             blur: crate::blur::supported(),
             theme: window.as_ref().and_then(gtk_theme),
         }
@@ -230,6 +245,7 @@ pub fn style(app: &AppHandle) -> Style {
         Style {
             inset: INSET,
             radius: RADIUS,
+            max_height,
             blur: false,
             theme: None,
         }

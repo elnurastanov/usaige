@@ -65,7 +65,9 @@ struct UsageWidgetView: View {
             ProviderHeader(usage: usage, compact: true)
             if let primary {
                 HStack(spacing: 10) {
-                    UsageRing(percent: primary.usedPercent, tint: brand, lineWidth: 6, fontSize: 15)
+                    UsageRing(percent: primary.usedPercent, tint: brand, lineWidth: 6, fontSize: 15,
+                              text: UsageFormat.showsAmount(primary, provider: usage.provider)
+                                  ? primary.used.map { UsageFormat.shortDollars(cents: $0) } : nil)
                         .frame(width: 62, height: 62)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(primary.label).font(.caption.weight(.semibold)).lineLimit(2)
@@ -80,7 +82,7 @@ struct UsageWidgetView: View {
             }
             Spacer(minLength: 0)
             if let next = usage.meters.first(where: { $0.id != primary?.id }) {
-                MeterRow(meter: next, tint: brand, compact: true)
+                MeterRow(meter: next, provider: usage.provider, tint: brand, compact: true)
             } else if usage.error != nil {
                 Label("Needs attention", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption2).foregroundStyle(.orange)
@@ -102,7 +104,7 @@ struct UsageWidgetView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ProviderHeader(usage: usage, compact: true)
                         ForEach(usage.meters.prefix(meterCount)) { meter in
-                            MeterRow(meter: meter, tint: usage.provider.brandColor, compact: true)
+                            MeterRow(meter: meter, provider: usage.provider, tint: usage.provider.brandColor, compact: true)
                             if let reset = meter.resetsAt, family != .systemMedium {
                                 Text("resets in \(UsageFormat.countdown(to: reset, from: entry.date))")
                                     .font(.caption2)

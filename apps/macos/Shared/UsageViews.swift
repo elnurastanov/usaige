@@ -35,12 +35,36 @@ enum UsageFormat {
         return "\(max(minutes, 1))m"
     }
 
+    /// The meter's headline value: the percent of a plan limit ("34%"), money spent on pay-as-you-go
+    /// ("$42.18"), or the amount when there is no percent.
+    static func value(of meter: StoredMeter, provider: ProviderID) -> String {
+        if let used = meter.used, meter.unit != .percent, provider.isPayAsYouGo || meter.usedPercent == nil {
+            return amount(used, unit: meter.unit)
+        }
+        return meter.usedPercent.map { percent($0) } ?? "–"
+    }
+
+    /// Whether the headline value is money rather than a percent.
+    static func showsAmount(_ meter: StoredMeter, provider: ProviderID) -> Bool {
+        meter.used != nil && meter.unit != .percent && (provider.isPayAsYouGo || meter.usedPercent == nil)
+    }
+
+    /// Short money for a ring: "$42", "$1.2k".
+    static func shortDollars(cents: Double) -> String {
+        let d = cents / 100
+        if d >= 10_000 { return "$\(Int((d / 1000).rounded()))k" }
+        if d >= 1000 { return String(format: "$%.1fk", d / 1000) }
+        if d >= 10 { return "$\(Int(d.rounded()))" }
+        return String(format: "$%.2f", d)
+    }
+
     static func detail(for meter: StoredMeter, now: Date = .now) -> String {
         var parts: [String] = []
         if let used = meter.used, meter.unit != .percent {
             if let limit = meter.limit {
-                parts.append("\(amount(used, unit: meter.unit)) of \(amount(limit, unit: meter.unit))")
-            } else {
+                let share = meter.usedPercent.map { "\(percent($0)) of " } ?? "\(amount(used, unit: meter.unit)) of "
+                parts.append(meter.unit == .cents ? "\(share)\(amount(limit, unit: meter.unit))" : "\(amount(used, unit: meter.unit)) of \(amount(limit, unit: meter.unit))")
+            } else if meter.unit != .cents {
                 parts.append("\(amount(used, unit: meter.unit)) used")
             }
         }
@@ -52,10 +76,14 @@ enum UsageFormat {
 }
 
 extension Color {
-    /// The provider's colour, red once a limit is almost used up (≥ 90 %).
+    /// Amber for meters at 80 % or more (matches the 80 % alert).
+    static let usageAmber = Color(red: 0xC2 / 255, green: 0x58 / 255, blue: 0x0C / 255)
+
+    /// The provider's colour, amber from 80 % and red from 95 % (the alert levels).
     static func usage(_ percent: Double?, tint: Color) -> Color {
         guard let percent else { return .secondary }
-        return percent >= 90 ? .red : tint
+        if percent >= 95 { return .red }
+        return percent >= 80 ? usageAmber : tint
     }
 }
 
@@ -84,6 +112,7 @@ struct UsageBar: View {
 /// One meter: label, percent, bar and a detail line.
 struct MeterRow: View {
     var meter: StoredMeter
+    var provider: ProviderID
     var tint: Color
     var compact = false
 
@@ -94,9 +123,11 @@ struct MeterRow: View {
                     .font(compact ? .caption : .callout)
                     .lineLimit(1)
                 Spacer(minLength: 4)
-                Text(meter.usedPercent.map { UsageFormat.percent($0) } ?? (meter.used.map { UsageFormat.amount($0, unit: meter.unit) } ?? "–"))
+                Text(UsageFormat.value(of: meter, provider: provider))
+                    .lineLimit(1)
                     .font((compact ? Font.caption : .callout).monospacedDigit().weight(.semibold))
-                    .foregroundStyle(Color.usage(meter.usedPercent, tint: tint))
+                    .foregroundStyle(UsageFormat.showsAmount(meter, provider: provider) && meter.usedPercent == nil
+                                     ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.usage(meter.usedPercent, tint: tint)))
             }
             if meter.usedPercent != nil {
                 UsageBar(percent: meter.usedPercent, tint: tint, height: compact ? 4 : 6)
@@ -116,6 +147,7 @@ struct MeterRow: View {
 struct ProviderHeader: View {
     var usage: StoredProviderUsage
     var compact = false
+    var fillsWidth = true
 
     var body: some View {
         HStack(spacing: 6) {
@@ -130,7 +162,7 @@ struct ProviderHeader: View {
                     .padding(.vertical, 1)
                     .background(.quaternary, in: Capsule())
             }
-            Spacer(minLength: 0)
+            if fillsWidth { Spacer(minLength: 0) }
         }
     }
 }
@@ -156,6 +188,8 @@ struct UsageRing: View {
     var tint: Color
     var lineWidth: CGFloat = 6
     var fontSize: CGFloat = 15
+    /// Shown in the middle instead of the percent (spend: "$42").
+    var text: String? = nil
 
     var body: some View {
         ZStack {
@@ -166,16 +200,16 @@ struct UsageRing: View {
                     .stroke(Color.usage(percent, tint: tint), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
-            Text(percent.map { UsageFormat.percent($0) } ?? "–")
+            Text(text ?? percent.map { UsageFormat.percent($0) } ?? "–")
                 .font(.system(size: fontSize, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(Color.usage(percent, tint: tint))
+                .foregroundStyle(percent == nil && text != nil ? tint : Color.usage(percent, tint: tint))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .padding(lineWidth)
         }
         .padding(lineWidth / 2)
         .accessibilityElement(children: .ignore)
-        .accessibilityValue(percent.map { UsageFormat.percent($0) } ?? "no data")
+        .accessibilityValue(text ?? percent.map { UsageFormat.percent($0) } ?? "no data")
     }
 }
 
@@ -189,12 +223,14 @@ struct PrimaryMeterView: View {
         if let meter = usage.primaryMeter {
             HStack(spacing: 12) {
                 UsageRing(percent: meter.usedPercent, tint: usage.provider.brandColor,
-                          lineWidth: ringSize / 10, fontSize: ringSize / 4.2)
+                          lineWidth: ringSize / 10, fontSize: ringSize / 4.2,
+                          text: UsageFormat.showsAmount(meter, provider: usage.provider) ? meter.used.map { UsageFormat.shortDollars(cents: $0) } : nil)
                     .frame(width: ringSize, height: ringSize)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(meter.label).font(.callout.weight(.semibold)).lineLimit(1)
-                    if let used = meter.used, let limit = meter.limit, meter.unit != .percent {
-                        Text("\(UsageFormat.amount(used, unit: meter.unit)) of \(UsageFormat.amount(limit, unit: meter.unit))")
+                    if let used = meter.used, meter.unit != .percent {
+                        Text(meter.limit.map { "\(UsageFormat.amount(used, unit: meter.unit)) of \(UsageFormat.amount($0, unit: meter.unit))" }
+                             ?? UsageFormat.amount(used, unit: meter.unit))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     if let reset = meter.resetsAt {
