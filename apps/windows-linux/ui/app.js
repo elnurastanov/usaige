@@ -202,7 +202,9 @@ function card(p) {
       onclick: () => invoke("set_collapsed", { id: p.id, collapsed: !collapsed }),
     }, icons.chevron()) : null);
 
-  const error = p.error ? h("div", { class: "error", role: "status" }, icons.warning(), h("span", {}, p.error)) : null;
+  // With older usage still shown, say how old it is.
+  const stale = p.error && p.usage?.fetchedAt ? ` Showing usage from ${clock(p.usage.fetchedAt)}.` : "";
+  const error = p.error ? h("div", { class: "error", role: "status" }, icons.warning(), h("span", {}, p.error + stale)) : null;
 
   let details = null;
   if (!collapsed && hasMeters) {

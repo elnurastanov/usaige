@@ -42,7 +42,7 @@ extension CoreError {
         case let .SignInRequired(message), let .Network(message), let .Parse(message):
             message
         case let .Http(status, message):
-            "The provider answered HTTP \(status). \(message)"
+            status >= 500 ? message : "\(message) (HTTP \(status))"
         }
     }
 

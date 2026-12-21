@@ -274,7 +274,9 @@ private struct ProviderCard: View {
             }
 
             if let error = state.error {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
+                // With older usage still shown, say how old it is.
+                let stale = state.usage?.fetchedAt.map { " Showing usage from \($0.formatted(date: .omitted, time: .shortened))." } ?? ""
+                Label(error + stale, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)

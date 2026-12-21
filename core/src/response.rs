@@ -24,11 +24,40 @@ pub(crate) fn json(
             status,
             message: format!("{provider} is rate limiting; Usaige will retry later."),
         }),
+        500..=599 => Err(CoreError::Http {
+            status,
+            message: format!("{provider} is having problems right now. Usaige will try again."),
+        }),
         _ => Err(CoreError::Http {
             status,
-            message: short(body),
+            message: error_text(body),
         }),
     }
+}
+
+/// The provider's own error message when the body is JSON (`message`, `error.message`, `error` or `detail`),
+/// else the start of the body. HTML pages are left out.
+fn error_text(body: &str) -> String {
+    if let Ok(v) = serde_json::from_str::<Value>(body) {
+        let text = [
+            v.get("message"),
+            v.get("error").and_then(|e| e.get("message")),
+            v.get("error"),
+            v.get("detail"),
+            v.get("detail").and_then(|d| d.get("message")),
+        ]
+        .into_iter()
+        .flatten()
+        .find_map(Value::as_str);
+        if let Some(text) = text {
+            return short(text);
+        }
+    }
+    let lower = body.trim_start().to_ascii_lowercase();
+    if lower.starts_with("<!doctype") || lower.starts_with("<html") {
+        return "The provider answered with a web page instead of data.".into();
+    }
+    short(body)
 }
 
 /// A 200 with HTML instead of JSON is usually a login page or a bot check.
@@ -99,6 +128,27 @@ mod tests {
             json(500, "boom", "X", "out"),
             Err(CoreError::Http { status: 500, .. })
         ));
+        assert_eq!(
+            json(400, r#"{"error":{"message":"Bad team id"}}"#, "X", "out"),
+            Err(CoreError::Http {
+                status: 400,
+                message: "Bad team id".into()
+            })
+        );
+        assert_eq!(
+            json(404, r#"{"detail":{"message":"Not found"}}"#, "X", "out"),
+            Err(CoreError::Http {
+                status: 404,
+                message: "Not found".into()
+            })
+        );
+        assert_eq!(
+            json(404, "<!DOCTYPE html><html>…</html>", "X", "out"),
+            Err(CoreError::Http {
+                status: 404,
+                message: "The provider answered with a web page instead of data.".into()
+            })
+        );
         assert!(matches!(
             json(200, "<html>Please sign in</html>", "X", "out"),
             Err(CoreError::SignInRequired { .. })

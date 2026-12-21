@@ -42,9 +42,11 @@ impl From<CoreError> for ProviderError {
     fn from(e: CoreError) -> Self {
         match e {
             CoreError::SignInRequired { message } => ProviderError::signed_out(message),
-            CoreError::Http { status, message } => {
-                ProviderError::new(format!("The provider answered HTTP {status}. {message}"))
-            }
+            CoreError::Http { status, message } => ProviderError::new(if status >= 500 {
+                message
+            } else {
+                format!("{message} (HTTP {status})")
+            }),
             CoreError::Network { message } | CoreError::Parse { message } => {
                 ProviderError::new(message)
             }
