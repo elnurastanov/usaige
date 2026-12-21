@@ -35,7 +35,7 @@ pub(crate) fn demo_at(now: i64) -> Vec<UsageSnapshot> {
     // Cursor (GetCurrentPeriodUsage, cents).
     let start = month_start(now);
     let cursor = format!(
-        r#"{{"billingCycleStart":"{}","billingCycleEnd":"{}","planUsage":{{"limit":40000,"remaining":26400,"totalPercentUsed":34,"autoPercentUsed":21,"apiPercentUsed":13}}}}"#,
+        r#"{{"billingCycleStart":"{}","billingCycleEnd":"{}","planUsage":{{"limit":40000,"remaining":26400,"totalPercentUsed":34,"autoPercentUsed":21,"apiPercentUsed":13}},"spendLimitUsage":{{"pooledLimit":200000,"pooledRemaining":68000,"limitType":"team"}}}}"#,
         (start - 5 * 86_400) * 1000,
         (start + 25 * 86_400) * 1000
     );

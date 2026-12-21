@@ -62,8 +62,8 @@ enum UsageFormat {
         var parts: [String] = []
         if let used = meter.used, meter.unit != .percent {
             if let limit = meter.limit {
-                let share = meter.usedPercent.map { "\(percent($0)) of " } ?? "\(amount(used, unit: meter.unit)) of "
-                parts.append(meter.unit == .cents ? "\(share)\(amount(limit, unit: meter.unit))" : "\(amount(used, unit: meter.unit)) of \(amount(limit, unit: meter.unit))")
+                // The amount, not the percent: the percent is already the row's value ("$1,320 of $2,000").
+                parts.append("\(amount(used, unit: meter.unit)) of \(amount(limit, unit: meter.unit))")
             } else if meter.unit == .balance {
                 parts.append("\(amount(used, unit: meter.unit)) left")
             } else if meter.unit != .cents {
