@@ -21,14 +21,18 @@ pub mod claude_code;
 pub mod codex;
 pub mod copilot;
 pub mod cursor;
+pub mod deepseek;
 pub mod demo;
+pub mod elevenlabs;
 mod error;
+pub mod higgsfield;
 mod model;
 pub mod openai_api;
 pub mod openrouter;
 mod response;
 pub mod spend;
 mod timeutil;
+pub mod xai;
 
 pub use error::CoreError;
 pub use model::{HttpHeader, HttpRequest, MeterUnit, UsageMeter, UsageSnapshot};

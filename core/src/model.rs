@@ -5,7 +5,11 @@ pub enum MeterUnit {
     /// US cents (`used` / `limit` are cents). Every provider Usaige reads reports money in US dollars; a spend
     /// meter's currency is therefore always USD (parsers refuse other currencies instead of mixing them).
     Cents,
+    /// Whole units counted against a limit (requests, credits, characters).
     Requests,
+    /// US cents left on a prepaid balance (DeepSeek, xAI). `used` holds what is left; there is no limit and no
+    /// percent, so a balance draws no ring fill and never alerts.
+    Balance,
 }
 
 /// One limit of a provider, e.g. "Session (5h)" or "Included usage".
