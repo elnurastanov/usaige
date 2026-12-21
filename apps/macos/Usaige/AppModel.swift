@@ -350,6 +350,7 @@ final class AppModel: ObservableObject {
         case .percent: .percent
         case .cents: .cents
         case .requests: .requests
+        case .balance: .balance
         }
     }
 

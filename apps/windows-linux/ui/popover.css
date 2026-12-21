@@ -70,6 +70,7 @@ html.themed body { font-family: var(--theme-font), system-ui, sans-serif; }
 .section.copilot, .row.copilot { --brand: var(--copilot); }
 .section.gemini, .row.gemini { --brand: var(--gemini); }
 .section.openrouter, .row.openrouter { --brand: var(--openrouter); }
+.section.deepseek, .row.deepseek { --brand: var(--deepseek); }
 .section-head .alert-sent { font-size: 12px; font-weight: 500; color: var(--amber); }
 .section-head .alert-sent.high { color: var(--red); }
 .section-head .star { width: 12px; height: 12px; color: var(--brand); }

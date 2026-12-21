@@ -23,6 +23,10 @@ const HELP = {
   openrouter: { connect: "Paste an OpenRouter API key." },
   claude_api: { connect: "Paste an Anthropic Admin key." },
   openai_api: { connect: "Paste an OpenAI Admin key." },
+  elevenlabs: { connect: "Paste an ElevenLabs API key." },
+  deepseek: { connect: "Paste a DeepSeek API key." },
+  xai: { connect: "Paste an xAI management key." },
+  higgsfield: { connect: "Paste a Higgsfield API key." },
 };
 
 const BUDGET_HINT = "Needed for the ring and for 80% / 95% alerts. Without it you see dollars spent only.";
@@ -46,6 +50,27 @@ const KEYS = {
     intro: "Paste an OpenRouter API key. Its own credit limit, set on OpenRouter, becomes the meter. A free key works too.",
     field: "API key", placeholder: "sk-or-v1-…", host: "openrouter.ai",
   },
+  deepseek: {
+    title: "Connect DeepSeek",
+    intro: "Paste a DeepSeek API key to see your prepaid balance. Usaige only reads the balance with it.",
+    field: "API key", placeholder: "sk-…", host: "api.deepseek.com",
+  },
+  xai: {
+    title: "Connect xAI",
+    intro: "Paste a management key from the xAI console (Settings → Management keys), scoped to your team with billing read access. A normal API key can't read billing.",
+    field: "Management key", placeholder: "xai-token-…", host: "management-api.x.ai",
+  },
+  elevenlabs: {
+    title: "Connect ElevenLabs",
+    intro: "Paste an ElevenLabs API key to see your plan's credits. A restricted key needs the \"User → Read\" permission.",
+    field: "API key", placeholder: "sk_…", host: "api.elevenlabs.io",
+  },
+  higgsfield: {
+    title: "Connect Higgsfield",
+    intro: "Paste a Higgsfield API key from cloud.higgsfield.ai as KEY_ID:KEY_SECRET to see this month's estimated API spend. App plan credits have no API and can't be shown.",
+    field: "API key", placeholder: "KEY_ID:KEY_SECRET", host: "api.higgsfield.ai",
+    budgetTitle: "Monthly budget", budgetHint: BUDGET_HINT, budgetDefault: "",
+  },
   copilot: {
     title: "Connect Copilot",
     intro: "Paste a GitHub fine-grained personal access token with the account permission \"Plan\" (read-only). Usaige reads this month's AI credits with it.",
@@ -63,7 +88,7 @@ function ring(meter, provider) {
   const r = 31;
   const circumference = 2 * Math.PI * r;
   const value = meter.usedPercent;
-  const text = showsAmount(meter, provider) && meter.unit === "cents"
+  const text = showsAmount(meter, provider) && (meter.unit === "cents" || meter.unit === "balance")
     ? shortDollars(meter.used)
     : value == null ? "–" : percent(value);
   const fill = svg("0 0 72 72",
@@ -184,7 +209,7 @@ function card(p) {
     const amountLine = primary.used != null && primary.unit !== "percent"
       ? h("span", { class: "muted" }, primary.limit != null
         ? `${amount(primary.used, primary.unit)} of ${amount(primary.limit, primary.unit)}`
-        : `${amount(primary.used, primary.unit)} ${primary.unit === "cents" ? "spent" : "used"}`)
+        : `${amount(primary.used, primary.unit)} ${primary.unit === "cents" ? "spent" : primary.unit === "balance" ? "left" : "used"}`)
       : null;
     const others = usage.meters.filter((m) => m.id !== primary.id);
     details = [

@@ -1,13 +1,18 @@
 //! Providers read with a key the user pastes into Usaige: Claude API and OpenAI API (admin keys, cost reports),
-//! OpenRouter (an API key) and Copilot (a fine-grained GitHub token with "Plan" read). The key is Usaige's own
+//! OpenRouter, DeepSeek and ElevenLabs (API keys), xAI (a management key), Higgsfield (`KEY_ID:KEY_SECRET`) and
+//! Copilot (a fine-grained GitHub token with "Plan" read). The key is Usaige's own
 //! copy, in the OS secret store (service `app.usaige`, account = provider id). Usaige never reads other apps' keys.
 
 use serde::{Deserialize, Serialize};
 use usaige_core::claude_api::*;
 use usaige_core::copilot::*;
+use usaige_core::deepseek::*;
+use usaige_core::elevenlabs::*;
+use usaige_core::higgsfield::*;
 use usaige_core::openai_api::*;
 use usaige_core::openrouter::*;
 use usaige_core::spend::spend_snapshot;
+use usaige_core::xai::*;
 use usaige_core::{DailyCost, UsageSnapshot};
 
 use super::ProviderError;
@@ -20,7 +25,7 @@ const MAX_PAGES: usize = 5;
 #[derive(Serialize, Deserialize)]
 struct StoredKey {
     key: String,
-    /// Copilot: the GitHub login the token belongs to.
+    /// Copilot: the GitHub login the token belongs to. xAI: the team the management key is scoped to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     login: Option<String>,
 }
@@ -78,6 +83,60 @@ async fn fetch_with(
             let r = http::send(openrouter_key_request(key)).await;
             check_reached(r.status)?;
             Ok(openrouter_parse_key(r.status, r.body)?)
+        }
+        ProviderId::DeepSeek => {
+            let r = http::send(deepseek_balance_request(key)).await;
+            check_reached(r.status)?;
+            Ok(deepseek_parse_balance(r.status, r.body)?)
+        }
+        ProviderId::ElevenLabs => {
+            let r = http::send(elevenlabs_subscription_request(key)).await;
+            check_reached(r.status)?;
+            Ok(elevenlabs_parse_subscription(r.status, r.body)?)
+        }
+        ProviderId::Xai => {
+            if stored.login.is_none() {
+                let r = http::send(xai_validation_request(key.clone())).await;
+                check_reached(r.status)?;
+                stored.login = Some(xai_parse_team(r.status, r.body)?);
+            }
+            let team = stored.login.clone().unwrap_or_default();
+            let (invoice, balance) = tokio::join!(
+                http::send(xai_invoice_request(key.clone(), team.clone())),
+                http::send(xai_balance_request(key, team)),
+            );
+            check_reached(invoice.status)?;
+            Ok(xai_parse_usage(
+                invoice.status,
+                invoice.body,
+                balance.status,
+                balance.body,
+            )?)
+        }
+        ProviderId::Higgsfield => {
+            if !higgsfield_key_is_valid(key.clone()) {
+                return Err(ProviderError::new(
+                    "Paste the key as KEY_ID:KEY_SECRET, with the colon.",
+                ));
+            }
+            let mut days: Vec<DailyCost> = Vec::new();
+            let mut page: Option<String> = None;
+            for _ in 0..MAX_PAGES {
+                let r = http::send(higgsfield_usage_request(key.clone(), page.clone())).await;
+                check_reached(r.status)?;
+                let parsed = higgsfield_parse_usage(r.status, r.body)?;
+                days.extend(parsed.days);
+                page = parsed.next_page;
+                if page.is_none() {
+                    break;
+                }
+            }
+            Ok(spend_snapshot(
+                id.as_str().into(),
+                Some("API".into()),
+                days,
+                budget_cents,
+            ))
         }
         ProviderId::ClaudeApi | ProviderId::OpenaiApi => {
             let mut days: Vec<DailyCost> = Vec::new();

@@ -20,6 +20,7 @@
   --copilot: #6e40c9;
   --gemini: #1a73e8;
   --openrouter: #5254d8;
+  --deepseek: #4d6bfe;
   --button: rgba(0, 0, 0, 0.05);
   --button-hover: rgba(0, 0, 0, 0.09);
   --switch-off: rgba(0, 0, 0, 0.18);
@@ -42,6 +43,7 @@
     --copilot: #a68af0;
     --gemini: #6ea8fe;
     --openrouter: #8d8ff0;
+    --deepseek: #8ea2ff;
     --button: rgba(255, 255, 255, 0.08);
     --button-hover: rgba(255, 255, 255, 0.14);
     --switch-off: rgba(255, 255, 255, 0.22);
@@ -184,6 +186,7 @@ input[role="switch"]:checked::after { transform: translateX(14px); }
 .card.copilot { --brand: var(--copilot); }
 .card.gemini { --brand: var(--gemini); }
 .card.openrouter { --brand: var(--openrouter); }
+.card.deepseek { --brand: var(--deepseek); }
 
 .card-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
 .logo {
@@ -359,6 +362,7 @@ button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger
 .dialog-title .logo.claude_api { --brand: var(--claude); }
 .dialog-title .logo.copilot { --brand: var(--copilot); }
 .dialog-title .logo.openrouter { --brand: var(--openrouter); }
+.dialog-title .logo.deepseek { --brand: var(--deepseek); }
 .field { font-weight: 600; margin-top: 8px; }
 .dialog input[type="password"], .dialog input[type="text"] {
   font: inherit;

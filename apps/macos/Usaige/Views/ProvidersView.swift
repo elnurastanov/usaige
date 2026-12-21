@@ -348,6 +348,19 @@ private struct KeyCopy {
         case .openrouter:
             KeyCopy(title: "Connect OpenRouter", intro: "Paste an OpenRouter API key. Its own credit limit, set on OpenRouter, becomes the meter. A free key works too.",
                     field: "API key", placeholder: "sk-or-v1-…", budgetTitle: nil, budgetHint: nil, budgetDefault: "")
+        case .deepseek:
+            KeyCopy(title: "Connect DeepSeek", intro: "Paste a DeepSeek API key to see your prepaid balance. Usaige only reads the balance with it.",
+                    field: "API key", placeholder: "sk-…", budgetTitle: nil, budgetHint: nil, budgetDefault: "")
+        case .xai:
+            KeyCopy(title: "Connect xAI", intro: "Paste a management key from the xAI console (Settings → Management keys), scoped to your team with billing read access. A normal API key can't read billing.",
+                    field: "Management key", placeholder: "xai-token-…", budgetTitle: nil, budgetHint: nil, budgetDefault: "")
+        case .elevenlabs:
+            KeyCopy(title: "Connect ElevenLabs", intro: "Paste an ElevenLabs API key to see your plan's credits. A restricted key needs the \"User → Read\" permission.",
+                    field: "API key", placeholder: "sk_…", budgetTitle: nil, budgetHint: nil, budgetDefault: "")
+        case .higgsfield:
+            KeyCopy(title: "Connect Higgsfield", intro: "Paste a Higgsfield API key from cloud.higgsfield.ai as KEY_ID:KEY_SECRET to see this month's estimated API spend. App plan credits have no API and can't be shown.",
+                    field: "API key", placeholder: "KEY_ID:KEY_SECRET", budgetTitle: "Monthly budget",
+                    budgetHint: "Needed for the ring and for 80% / 95% alerts. Without it you see dollars spent only.", budgetDefault: "")
         case .copilot:
             KeyCopy(title: "Connect Copilot", intro: "Paste a GitHub fine-grained personal access token with the account permission \"Plan\" (read-only). Usaige reads this month's AI credits with it.",
                     field: "Fine-grained token", placeholder: "github_pat_…", budgetTitle: "Monthly AI credits included",
@@ -475,6 +488,10 @@ private extension ProviderID {
         case .openaiAPI: "api.openai.com"
         case .openrouter: "openrouter.ai"
         case .copilot: "api.github.com"
+        case .deepseek: "api.deepseek.com"
+        case .xai: "management-api.x.ai"
+        case .elevenlabs: "api.elevenlabs.io"
+        case .higgsfield: "api.higgsfield.ai"
         default: "the provider"
         }
     }
@@ -489,6 +506,10 @@ private extension ProviderID {
         case .openrouter: "Paste an OpenRouter API key."
         case .claudeAPI: "Paste an Anthropic Admin key."
         case .openaiAPI: "Paste an OpenAI Admin key."
+        case .deepseek: "Paste a DeepSeek API key."
+        case .xai: "Paste an xAI management key."
+        case .elevenlabs: "Paste an ElevenLabs API key."
+        case .higgsfield: "Paste a Higgsfield API key."
         }
     }
 

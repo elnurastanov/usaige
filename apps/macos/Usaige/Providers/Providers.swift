@@ -238,7 +238,7 @@ final class GeminiProvider: UsageProvider {
     func signOut() {}
 }
 
-// MARK: - Pasted keys (Claude API, OpenAI API, OpenRouter, Copilot)
+// MARK: - Pasted keys (Claude API, OpenAI API, OpenRouter, Copilot, DeepSeek, xAI, ElevenLabs, Higgsfield)
 
 /// Providers read with a key the user pastes into Usaige. The key is Usaige's own copy, in the Keychain
 /// (service `app.usaige`, account = provider id); Usaige never reads other apps' keys.
@@ -250,7 +250,7 @@ final class KeyProvider: UsageProvider {
 
     struct StoredKey: Codable {
         var key: String
-        /// Copilot: the GitHub login the token belongs to.
+        /// Copilot: the GitHub login the token belongs to. xAI: the team the management key is scoped to.
         var login: String?
     }
 
@@ -286,6 +286,36 @@ final class KeyProvider: UsageProvider {
         case .openrouter:
             let r = await HTTP.send(openrouterKeyRequest(apiKey: key))
             return try openrouterParseKey(status: r.status, body: r.body)
+        case .deepseek:
+            let r = await HTTP.send(deepseekBalanceRequest(apiKey: key))
+            return try deepseekParseBalance(status: r.status, body: r.body)
+        case .elevenlabs:
+            let r = await HTTP.send(elevenlabsSubscriptionRequest(apiKey: key))
+            return try elevenlabsParseSubscription(status: r.status, body: r.body)
+        case .xai:
+            if stored.login == nil {
+                let r = await HTTP.send(xaiValidationRequest(managementKey: key))
+                stored.login = try xaiParseTeam(status: r.status, body: r.body)
+            }
+            let team = stored.login ?? ""
+            async let invoice = HTTP.send(xaiInvoiceRequest(managementKey: key, teamId: team))
+            async let balance = HTTP.send(xaiBalanceRequest(managementKey: key, teamId: team))
+            let (i, b) = await (invoice, balance)
+            return try xaiParseUsage(invoiceStatus: i.status, invoiceBody: i.body, balanceStatus: b.status, balanceBody: b.body)
+        case .higgsfield:
+            guard higgsfieldKeyIsValid(key: key) else {
+                throw CoreError.SignInRequired(message: "Paste the key as KEY_ID:KEY_SECRET, with the colon.")
+            }
+            var days: [DailyCost] = []
+            var page: String?
+            for _ in 0..<5 {
+                let r = await HTTP.send(higgsfieldUsageRequest(key: key, page: page))
+                let parsed = try higgsfieldParseUsage(status: r.status, body: r.body)
+                days += parsed.days
+                page = parsed.nextPage
+                if page == nil { break }
+            }
+            return spendSnapshot(provider: id.rawValue, plan: "API", days: days, budgetCents: budgetCents())
         case .claudeAPI, .openaiAPI:
             var days: [DailyCost] = []
             var page: String?
