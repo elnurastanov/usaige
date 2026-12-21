@@ -1,0 +1,19 @@
+{
+  "acls": [
+    "redacted",
+    "redacted",
+    "redacted",
+    "redacted",
+    "redacted"
+  ],
+  "apiKeyId": "00000000-0000-0000-0000-000000000000",
+  "createTime": "2026-12-21T10:24:55.584628Z",
+  "ipRanges": null,
+  "modifyTime": "2026-12-21T10:24:55.584628Z",
+  "name": "Usaige",
+  "ownerUserId": "00000000-0000-0000-0000-000000000001",
+  "redactedApiKey": "xai-\u2026redacted",
+  "scope": "SCOPE_TEAM",
+  "scopeId": "11111111-2222-3333-4444-555555555555",
+  "teamId": "11111111-2222-3333-4444-555555555555"
+}

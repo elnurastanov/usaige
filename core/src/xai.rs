@@ -217,6 +217,22 @@ mod tests {
         assert_eq!(s.meters[1].used, Some(1000.0));
     }
 
+    /// Real answers for a new team without spend or credits (December 2026; ids replaced).
+    #[test]
+    fn parses_live_answers() {
+        let validation = include_str!("../tests/fixtures/xai_key_validation_live.json");
+        assert_eq!(xai_parse_team(200, validation.into()).unwrap(), TEAM);
+        let invoice = include_str!("../tests/fixtures/xai_invoice_preview_live.json");
+        let balance = include_str!("../tests/fixtures/xai_prepaid_balance_live.json");
+        let s = parse_at(200, invoice, 200, balance, NOW).unwrap();
+        assert_eq!(s.meters.len(), 2);
+        assert_eq!(s.meters[0].used, Some(0.0));
+        assert_eq!(s.meters[0].limit, None); // a spending limit of "0" is no limit
+        assert_eq!(s.meters[0].used_percent, None);
+        assert_eq!(s.meters[1].unit, MeterUnit::Balance);
+        assert_eq!(s.meters[1].used, Some(0.0));
+    }
+
     #[test]
     fn balance_is_optional_and_errors_map() {
         let invoice = r#"{"coreInvoice":{"amountBeforeVat":"10"},"effectiveSpendingLimit":"0"}"#;

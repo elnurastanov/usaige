@@ -1,0 +1,34 @@
+{
+  "billingCycle": {
+    "month": 12,
+    "year": 2026
+  },
+  "coreInvoice": {
+    "amountAfterVat": "0",
+    "amountBeforeVat": "0",
+    "amountBeforeVatLimited": {
+      "val": "0"
+    },
+    "amountBeforeVatLimitedAndUnlimited": {
+      "val": "0"
+    },
+    "amountBeforeVatUnlimited": {
+      "val": "0"
+    },
+    "autoCreditsIssued": "0",
+    "defaultCreditsIssued": "0",
+    "lines": [],
+    "prepaidCredits": {
+      "val": "0"
+    },
+    "prepaidCreditsUsed": {
+      "val": "0"
+    },
+    "totalWithCorr": {
+      "val": "0"
+    },
+    "vatCost": "0"
+  },
+  "defaultCredits": "0",
+  "effectiveSpendingLimit": "0"
+}

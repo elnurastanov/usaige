@@ -459,7 +459,10 @@ live" in each section.
   3. `GET /v1/billing/teams/{team}/prepaid/balance` → `total.val` (cents; credits are negative, the absolute value
      is shown) → "Prepaid credits" (balance). Optional: a failure only drops this meter.
 - Fixtures `xai_key_validation.json`, `xai_invoice_preview.json`, `xai_prepaid_balance.json`: constructed from
-  the documented schemas. Unverified live: the balance's sign, and which invoice amount counts against the limit.
+  the documented schemas; `*_live.json` **live** (a new team with no spend and no credits, December 2026; ids
+  replaced): the key check has `scope: SCOPE_TEAM` with `scopeId`, amounts are "0" strings, a spending limit of
+  "0" means none. Unverified live: the balance's sign, and which invoice amount counts against the limit (needs
+  spend and credits).
 
 ### 6.11 ElevenLabs — a pasted API key
 - `GET api.elevenlabs.io/v1/user/subscription` (`xi-api-key`; a restricted key needs "User → Read") →

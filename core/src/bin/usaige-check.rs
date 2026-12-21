@@ -188,13 +188,14 @@ fn print(out: Out) {
                     line.push_str(&format!(" {p:.1}%"));
                 }
                 if let Some(u) = m.used {
-                    line.push_str(&format!(" used {}", amount(u)));
+                    if m.unit == MeterUnit::Balance {
+                        line.push_str(&format!(" {} left", amount(u)));
+                    } else {
+                        line.push_str(&format!(" used {}", amount(u)));
+                    }
                 }
                 if let Some(l) = m.limit {
                     line.push_str(&format!(" of {}", amount(l)));
-                }
-                if m.unit == MeterUnit::Balance {
-                    line.push_str(" (balance left)");
                 }
                 if let Some(r) = m.resets_at {
                     let hours = (r - s.fetched_at) as f64 / 3600.0;
