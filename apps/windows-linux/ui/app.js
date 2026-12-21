@@ -23,6 +23,10 @@ const HELP = {
   openrouter: { connect: "Paste an OpenRouter API key." },
   claude_api: { connect: "Paste an Anthropic Admin key." },
   openai_api: { connect: "Paste an OpenAI Admin key." },
+  elevenlabs: { connect: "Paste an ElevenLabs API key." },
+  deepseek: { connect: "Paste a DeepSeek API key." },
+  xai: { connect: "Paste an xAI management key." },
+  higgsfield: { connect: "Paste a Higgsfield API key." },
 };
 
 const BUDGET_HINT = "Needed for the ring and for 80% / 95% alerts. Without it you see dollars spent only.";
@@ -46,6 +50,27 @@ const KEYS = {
     intro: "Paste an OpenRouter API key. Its own credit limit, set on OpenRouter, becomes the meter. A free key works too.",
     field: "API key", placeholder: "sk-or-v1-…", host: "openrouter.ai",
   },
+  deepseek: {
+    title: "Connect DeepSeek",
+    intro: "Paste a DeepSeek API key to see your prepaid balance. Usaige only reads the balance with it.",
+    field: "API key", placeholder: "sk-…", host: "api.deepseek.com",
+  },
+  xai: {
+    title: "Connect xAI",
+    intro: "Paste a management key from the xAI console (Settings → Management keys), scoped to your team with billing read access. A normal API key can't read billing.",
+    field: "Management key", placeholder: "xai-token-…", host: "management-api.x.ai",
+  },
+  elevenlabs: {
+    title: "Connect ElevenLabs",
+    intro: "Paste an ElevenLabs API key to see your plan's credits. A restricted key needs the \"User → Read\" permission.",
+    field: "API key", placeholder: "sk_…", host: "api.elevenlabs.io",
+  },
+  higgsfield: {
+    title: "Connect Higgsfield",
+    intro: "Paste a Higgsfield API key from cloud.higgsfield.ai as KEY_ID:KEY_SECRET to see this month's estimated API spend. App plan credits have no API and can't be shown.",
+    field: "API key", placeholder: "KEY_ID:KEY_SECRET", host: "api.higgsfield.ai",
+    budgetTitle: "Monthly budget", budgetHint: BUDGET_HINT, budgetDefault: "",
+  },
   copilot: {
     title: "Connect Copilot",
     intro: "Paste a GitHub fine-grained personal access token with the account permission \"Plan\" (read-only). Usaige reads this month's AI credits with it.",
@@ -63,7 +88,7 @@ function ring(meter, provider) {
   const r = 31;
   const circumference = 2 * Math.PI * r;
   const value = meter.usedPercent;
-  const text = showsAmount(meter, provider) && meter.unit === "cents"
+  const text = showsAmount(meter, provider) && (meter.unit === "cents" || meter.unit === "balance")
     ? shortDollars(meter.used)
     : value == null ? "–" : percent(value);
   const fill = svg("0 0 72 72",
@@ -177,14 +202,16 @@ function card(p) {
       onclick: () => invoke("set_collapsed", { id: p.id, collapsed: !collapsed }),
     }, icons.chevron()) : null);
 
-  const error = p.error ? h("div", { class: "error", role: "status" }, icons.warning(), h("span", {}, p.error)) : null;
+  // With older usage still shown, say how old it is.
+  const stale = p.error && p.usage?.fetchedAt ? ` Showing usage from ${clock(p.usage.fetchedAt)}.` : "";
+  const error = p.error ? h("div", { class: "error", role: "status" }, icons.warning(), h("span", {}, p.error + stale)) : null;
 
   let details = null;
   if (!collapsed && hasMeters) {
     const amountLine = primary.used != null && primary.unit !== "percent"
       ? h("span", { class: "muted" }, primary.limit != null
         ? `${amount(primary.used, primary.unit)} of ${amount(primary.limit, primary.unit)}`
-        : `${amount(primary.used, primary.unit)} ${primary.unit === "cents" ? "spent" : "used"}`)
+        : `${amount(primary.used, primary.unit)} ${primary.unit === "cents" ? "spent" : primary.unit === "balance" ? "left" : "used"}`)
       : null;
     const others = usage.meters.filter((m) => m.id !== primary.id);
     details = [
@@ -328,6 +355,13 @@ function render() {
     ? "Demo: sample data, nothing is fetched."
     : "Your AI limits and spend in one place.";
   document.getElementById("show-in-tray").checked = state.showInTray;
+  document.getElementById("check-updates").checked = state.checkUpdates;
+  const update = document.getElementById("update");
+  update.hidden = !state.update;
+  update.textContent = state.update ? `Usaige ${state.update.version} is available` : "";
+  const login = document.getElementById("open-at-login");
+  login.checked = state.openAtLogin;
+  login.disabled = state.demo;
   document.getElementById("alerts-enabled").checked = state.alertsEnabled;
   const sound = document.getElementById("alert-sound");
   sound.checked = state.alertSound;
@@ -344,6 +378,21 @@ function render() {
 document.getElementById("show-in-tray").addEventListener("change", (e) => {
   invoke("set_show_in_tray", { show: e.target.checked });
 });
+document.getElementById("open-at-login").addEventListener("change", async (e) => {
+  const detail = document.getElementById("login-detail");
+  try {
+    await invoke("set_open_at_login", { on: e.target.checked });
+    detail.textContent = "Starts in the background when you log in";
+    detail.classList.remove("error-text");
+  } catch (message) {
+    detail.textContent = String(message);
+    detail.classList.add("error-text");
+  }
+});
+document.getElementById("check-updates").addEventListener("change", (e) => {
+  invoke("set_check_updates", { on: e.target.checked });
+});
+document.getElementById("update").addEventListener("click", () => invoke("open_update"));
 document.getElementById("alerts-enabled").addEventListener("change", (e) => {
   invoke("set_alerts", { on: e.target.checked });
 });

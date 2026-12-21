@@ -1,3 +1,4 @@
+pub mod autostart;
 pub mod command;
 pub mod http;
 pub mod logfile;

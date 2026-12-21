@@ -1,0 +1,25 @@
+{
+  "coreInvoice": {
+    "lines": [
+      {
+        "clusterName": "us-east-1",
+        "description": "grok-4 input tokens",
+        "unitType": "tokens",
+        "unitPrice": "300",
+        "numUnits": "1000000",
+        "amount": "4250"
+      }
+    ],
+    "amountBeforeVat": "4250",
+    "vatCost": "0",
+    "amountAfterVat": "4250",
+    "autoCreditsIssued": "0",
+    "defaultCreditsIssued": "0",
+    "totalWithCorr": { "val": "4250" },
+    "prepaidCredits": { "val": "-4500" },
+    "prepaidCreditsUsed": { "val": "-4250" }
+  },
+  "effectiveSpendingLimit": "20000",
+  "defaultCredits": "0",
+  "billingCycle": { "year": 2026, "month": 12 }
+}

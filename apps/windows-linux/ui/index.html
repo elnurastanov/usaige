@@ -15,17 +15,37 @@
       <h1 class="brand">Us<span>ai</span>ge</h1>
       <p class="tagline" id="tagline">Your AI limits and spend in one place.</p>
     </div>
+    <button id="update" type="button" class="primary-button update" hidden
+      title="Opens the release page on GitHub. Download the new version there and install it over this one."></button>
   </header>
 
   <section class="settings">
-    <label class="setting">
-      <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 15h18"/><circle cx="17" cy="17" r="0.6"/></svg>
-      <span class="setting-text">
-        <span id="tray-title">Show in tray</span>
-        <small>Icon shows your favorite provider's usage</small>
-      </span>
-      <input type="checkbox" role="switch" id="show-in-tray" aria-labelledby="tray-title">
-    </label>
+    <div class="setting-group">
+      <label class="setting">
+        <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 15h18"/><circle cx="17" cy="17" r="0.6"/></svg>
+        <span class="setting-text">
+          <span id="tray-title">Show in tray</span>
+          <small>Icon shows your favorite provider's usage</small>
+        </span>
+        <input type="checkbox" role="switch" id="show-in-tray" aria-labelledby="tray-title">
+      </label>
+      <label class="setting">
+        <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.6 6.6a7.5 7.5 0 1 0 10.8 0"/></svg>
+        <span class="setting-text">
+          <span id="login-title">Open at login</span>
+          <small id="login-detail">Starts in the background when you log in</small>
+        </span>
+        <input type="checkbox" role="switch" id="open-at-login" aria-labelledby="login-title">
+      </label>
+      <label class="setting">
+        <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v8"/><path d="M8.5 12.5 12 16l3.5-3.5"/></svg>
+        <span class="setting-text">
+          <span id="updates-title">Check for updates</span>
+          <small>Once a day, from Usaige's GitHub releases</small>
+        </span>
+        <input type="checkbox" role="switch" id="check-updates" aria-labelledby="updates-title">
+      </label>
+    </div>
     <div class="setting-group">
       <label class="setting">
         <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>

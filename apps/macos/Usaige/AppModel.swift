@@ -32,6 +32,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var budgets: [ProviderID: Double]
     /// The latest alert per provider still in its window: level and when it fired (shown on the card).
     @Published private(set) var lastAlerts: [ProviderID: (level: UInt8, at: Date)] = [:]
+    /// "Check for updates" (once a day, GitHub releases) and what it found.
+    @Published private(set) var checkForUpdates: Bool
+    @Published private(set) var availableUpdate: UpdateInfo?
     /// Asks the window to scroll to a provider's card (a click on its row in the popover).
     @Published var focusedProvider: ProviderID?
 
@@ -60,6 +63,13 @@ final class AppModel: ObservableObject {
         let d = UserDefaults.standard
         alertsEnabled = d.object(forKey: "alerts.enabled") as? Bool ?? true
         alertSound = d.object(forKey: "alerts.sound95") as? Bool ?? true
+        checkForUpdates = d.object(forKey: "updates.check") as? Bool ?? true
+        #if DEBUG
+        // Design reviews: `USAIGE_SNAPSHOT_UPDATE=1.0.0` shows the update button.
+        if let version = ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_UPDATE"] {
+            availableUpdate = UpdateInfo(version: version, url: "https://github.com/elnurastanov/usaige/releases/latest")
+        }
+        #endif
         providerAlerts = Dictionary(uniqueKeysWithValues: ProviderID.allCases.map {
             ($0, d.object(forKey: "alerts.\($0.rawValue)") as? Bool ?? true)
         })
@@ -210,6 +220,45 @@ final class AppModel: ObservableObject {
         }
         lastRefresh = .now
         persist()
+        await checkForUpdateIfDue()
+    }
+
+    func setCheckForUpdates(_ on: Bool) {
+        checkForUpdates = on
+        defaults.set(on, forKey: "updates.check")
+        if on {
+            Task { await checkForUpdateIfDue() }
+        } else {
+            availableUpdate = nil
+        }
+    }
+
+    /// Asks GitHub for the latest release at most once a day (core `update_check_request`). Quiet on failure:
+    /// the next day tries again.
+    private func checkForUpdateIfDue() async {
+        guard checkForUpdates, !isDemo else { return }
+        let last = defaults.double(forKey: "updates.lastCheck")
+        let current = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+        if Date().timeIntervalSince1970 - last < 24 * 3600 {
+            // Keep showing what the last check found until the app itself is updated.
+            if availableUpdate == nil, let data = defaults.data(forKey: "updates.found"),
+               let found = try? JSONDecoder().decode([String: String].self, from: data),
+               let version = found["version"], let url = found["url"], found["from"] == current {
+                availableUpdate = UpdateInfo(version: version, url: url)
+            }
+            return
+        }
+        let r = await HTTP.send(updateCheckRequest())
+        guard r.status != 0 else { return }
+        let update: UpdateInfo?
+        do { update = try updateParseLatest(status: r.status, body: r.body, currentVersion: current) } catch { return }
+        defaults.set(Date().timeIntervalSince1970, forKey: "updates.lastCheck")
+        availableUpdate = update
+        if let update, let data = try? JSONEncoder().encode(["version": update.version, "url": update.url, "from": current]) {
+            defaults.set(data, forKey: "updates.found")
+        } else {
+            defaults.removeObject(forKey: "updates.found")
+        }
     }
 
     func cancelSignIn(_ id: ProviderID) {
@@ -350,6 +399,7 @@ final class AppModel: ObservableObject {
         case .percent: .percent
         case .cents: .cents
         case .requests: .requests
+        case .balance: .balance
         }
     }
 

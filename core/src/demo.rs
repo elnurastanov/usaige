@@ -35,7 +35,7 @@ pub(crate) fn demo_at(now: i64) -> Vec<UsageSnapshot> {
     // Cursor (GetCurrentPeriodUsage, cents).
     let start = month_start(now);
     let cursor = format!(
-        r#"{{"billingCycleStart":"{}","billingCycleEnd":"{}","planUsage":{{"limit":40000,"remaining":26400,"totalPercentUsed":34,"autoPercentUsed":21,"apiPercentUsed":13}}}}"#,
+        r#"{{"billingCycleStart":"{}","billingCycleEnd":"{}","planUsage":{{"limit":40000,"remaining":26400,"totalPercentUsed":34,"autoPercentUsed":21,"apiPercentUsed":13}},"spendLimitUsage":{{"pooledLimit":200000,"pooledRemaining":68000,"limitType":"team"}}}}"#,
         (start - 5 * 86_400) * 1000,
         (start + 25 * 86_400) * 1000
     );
@@ -72,6 +72,19 @@ pub(crate) fn demo_at(now: i64) -> Vec<UsageSnapshot> {
         for m in &mut s.meters {
             m.used_percent = Some(23.0);
             m.resets_at = m.window_seconds.map(|w| now + w * 2 / 3);
+        }
+        out.push(s);
+    }
+
+    // ElevenLabs (subscription fixture: 1,000 of 10,000 credits; 38 % here, refill in 11 days).
+    if let Ok(mut s) = crate::elevenlabs::elevenlabs_parse_subscription(
+        200,
+        include_str!("../tests/fixtures/elevenlabs_subscription.json").into(),
+    ) {
+        for m in &mut s.meters {
+            m.used = Some(3_800.0);
+            m.used_percent = Some(38.0);
+            m.resets_at = Some(now + 11 * 86_400);
         }
         out.push(s);
     }
@@ -123,6 +136,29 @@ pub(crate) fn demo_at(now: i64) -> Vec<UsageSnapshot> {
         None,
         now,
     ));
+
+    // DeepSeek, xAI and Higgsfield: their documented shapes through the real parsers.
+    if let Ok(s) = crate::deepseek::deepseek_parse_balance(
+        200,
+        include_str!("../tests/fixtures/deepseek_balance.json").into(),
+    ) {
+        out.push(s);
+    }
+    if let Ok(s) = crate::xai::xai_parse_usage(
+        200,
+        include_str!("../tests/fixtures/xai_invoice_preview.json").into(),
+        200,
+        include_str!("../tests/fixtures/xai_prepaid_balance.json").into(),
+    ) {
+        out.push(s);
+    }
+    out.push(spend_snapshot_at(
+        "higgsfield".into(),
+        Some("API".into()),
+        &spread(1322.0, 194.0),
+        None,
+        now,
+    ));
     out
 }
 
@@ -143,9 +179,13 @@ mod tests {
                 "codex",
                 "copilot",
                 "gemini",
+                "elevenlabs",
                 "openrouter",
                 "claude_api",
-                "openai_api"
+                "openai_api",
+                "deepseek",
+                "xai",
+                "higgsfield"
             ]
         );
         for s in &all {
@@ -156,7 +196,7 @@ mod tests {
                 }
             }
         }
-        let claude_api = &all[6].meters[0];
+        let claude_api = &all[7].meters[0];
         assert!((claude_api.used.unwrap() - 4218.0).abs() < 1e-6);
         assert!((claude_api.used_percent.unwrap() - 42.18).abs() < 1e-6);
     }

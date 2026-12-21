@@ -49,12 +49,14 @@ pub(crate) fn spend_snapshot_at(
         .iter()
         .filter(|d| d.day_start >= start && d.day_start < end)
         .map(|d| d.cents)
-        .sum();
+        .sum::<f64>()
+        + 0.0; // an empty sum is -0.0, which would show as "-$0.00"
     let today_cents: f64 = days
         .iter()
         .filter(|d| day_start(d.day_start) == today)
         .map(|d| d.cents)
-        .sum();
+        .sum::<f64>()
+        + 0.0;
     UsageSnapshot {
         provider,
         plan,
@@ -153,6 +155,13 @@ mod tests {
         assert_eq!(s.meters[0].limit, None);
         let s = spend_snapshot_at("openai_api".into(), None, &days(), Some(0.0), NOW);
         assert_eq!(s.meters[0].used_percent, None);
+    }
+
+    #[test]
+    fn empty_month_is_plain_zero() {
+        let s = spend_snapshot_at("openai_api".into(), None, &[], None, NOW);
+        assert!(s.meters[0].used.unwrap().is_sign_positive());
+        assert!(s.meters[1].used.unwrap().is_sign_positive());
     }
 
     #[test]

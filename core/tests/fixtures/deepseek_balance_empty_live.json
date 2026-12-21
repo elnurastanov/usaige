@@ -1,0 +1,11 @@
+{
+  "balance_infos": [
+    {
+      "currency": "USD",
+      "granted_balance": "0.00",
+      "topped_up_balance": "0.00",
+      "total_balance": "0.00"
+    }
+  ],
+  "is_available": false
+}

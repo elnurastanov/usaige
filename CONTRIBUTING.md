@@ -18,7 +18,8 @@ cargo audit                                                                     
   when it uses the same crate, and no new known vulnerabilities (`cargo audit` runs in CI). Pin GitHub Actions to a
   release's commit SHA.
 - Provider parsing belongs in `core/` with fixture tests (`core/tests/fixtures/`). Remove personal data from
-  fixtures (emails, ids, org names).
+  fixtures (emails, ids, org names). With your own key, `scripts/check-provider.sh <provider>` runs a live answer
+  through the parser and saves a redacted copy (SPEC §6.13); read it over before adding it as a fixture.
 - Keep the apps thin: UI, running what the core describes (Claude Code, HTTP), storage. Behaviour changes land in
   every app (macOS, Windows/Linux) or are noted in SPEC.md as platform-specific.
 - Never sign in as another app (no borrowed client ids) and never read other apps' credentials (SPEC §5).

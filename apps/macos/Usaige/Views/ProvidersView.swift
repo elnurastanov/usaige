@@ -4,35 +4,15 @@ import SwiftUI
 struct ProvidersView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(Settings.showInMenuBar) private var showInMenuBar = true
+    @State private var loginItem = LoginItem.state
+    @State private var loginItemError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    HStack(spacing: 8) {
-                        Image(systemName: "menubar.rectangle")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Show in menu bar")
-                                .font(.callout)
-                            Text("Icon shows your favorite provider's usage")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Toggle("Show in menu bar", isOn: $showInMenuBar)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+                appBox
 
                 alertsBox
 
@@ -85,8 +65,61 @@ struct ProvidersView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if let update = model.availableUpdate, let url = URL(string: update.url) {
+                Link(destination: url) {
+                    Label("Usaige \(update.version) is available", systemImage: "arrow.down.circle.fill")
+                        .font(.callout.weight(.medium))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .help("Opens the release page on GitHub. Download the new version there and replace this one.")
+            }
         }
         .padding(20)
+    }
+
+    /// Menu bar, open at login and the update check.
+    private var appBox: some View {
+        VStack(spacing: 0) {
+            settingRow(icon: "menubar.rectangle", title: "Show in menu bar", detail: "Icon shows your favorite provider's usage",
+                       isOn: $showInMenuBar)
+            Divider().padding(.leading, 12)
+            settingRow(icon: "power", title: "Open at login", detail: loginDetail,
+                       isOn: Binding(get: { loginItem != .off }, set: setLoginItem))
+                .disabled(model.isDemo)
+            Divider().padding(.leading, 12)
+            settingRow(icon: "arrow.down.circle", title: "Check for updates", detail: "Once a day, from Usaige's GitHub releases",
+                       isOn: Binding(get: { model.checkForUpdates }, set: { model.setCheckForUpdates($0) }))
+            if loginItem == .needsApproval {
+                HStack {
+                    Text("Usaige is switched off in System Settings → Login Items.")
+                        .font(.caption).foregroundStyle(Color.usageAmber)
+                    Spacer()
+                    Button("Open Login Items") { LoginItem.openSystemSettings() }.controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            }
+        }
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItem = LoginItem.state
+        }
+    }
+
+    private var loginDetail: String {
+        loginItemError ?? "Starts in the background when you log in"
+    }
+
+    private func setLoginItem(_ on: Bool) {
+        do {
+            try LoginItem.set(on)
+            loginItemError = nil
+        } catch {
+            loginItemError = error.localizedDescription
+        }
+        loginItem = LoginItem.state
     }
 
     /// The global alerts switch and the sound at 95 %. Each card has its own switch too.
@@ -241,7 +274,9 @@ private struct ProviderCard: View {
             }
 
             if let error = state.error {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
+                // With older usage still shown, say how old it is.
+                let stale = state.usage?.fetchedAt.map { " Showing usage from \($0.formatted(date: .omitted, time: .shortened))." } ?? ""
+                Label(error + stale, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -348,6 +383,19 @@ private struct KeyCopy {
         case .openrouter:
             KeyCopy(title: "Connect OpenRouter", intro: "Paste an OpenRouter API key. Its own credit limit, set on OpenRouter, becomes the meter. A free key works too.",
                     field: "API key", placeholder: "sk-or-v1-…", budgetTitle: nil, budgetHint: nil, budgetDefault: "")
+        case .deepseek:
+            KeyCopy(title: "Connect DeepSeek", intro: "Paste a DeepSeek API key to see your prepaid balance. Usaige only reads the balance with it.",
+                    field: "API key", placeholder: "sk-…", budgetTitle: nil, budgetHint: nil, budgetDefault: "")
+        case .xai:
+            KeyCopy(title: "Connect xAI", intro: "Paste a management key from the xAI console (Settings → Management keys), scoped to your team with billing read access. A normal API key can't read billing.",
+                    field: "Management key", placeholder: "xai-token-…", budgetTitle: nil, budgetHint: nil, budgetDefault: "")
+        case .elevenlabs:
+            KeyCopy(title: "Connect ElevenLabs", intro: "Paste an ElevenLabs API key to see your plan's credits. A restricted key needs the \"User → Read\" permission.",
+                    field: "API key", placeholder: "sk_…", budgetTitle: nil, budgetHint: nil, budgetDefault: "")
+        case .higgsfield:
+            KeyCopy(title: "Connect Higgsfield", intro: "Paste a Higgsfield API key from cloud.higgsfield.ai as KEY_ID:KEY_SECRET to see this month's estimated API spend. App plan credits have no API and can't be shown.",
+                    field: "API key", placeholder: "KEY_ID:KEY_SECRET", budgetTitle: "Monthly budget",
+                    budgetHint: "Needed for the ring and for 80% / 95% alerts. Without it you see dollars spent only.", budgetDefault: "")
         case .copilot:
             KeyCopy(title: "Connect Copilot", intro: "Paste a GitHub fine-grained personal access token with the account permission \"Plan\" (read-only). Usaige reads this month's AI credits with it.",
                     field: "Fine-grained token", placeholder: "github_pat_…", budgetTitle: "Monthly AI credits included",
@@ -475,6 +523,10 @@ private extension ProviderID {
         case .openaiAPI: "api.openai.com"
         case .openrouter: "openrouter.ai"
         case .copilot: "api.github.com"
+        case .deepseek: "api.deepseek.com"
+        case .xai: "management-api.x.ai"
+        case .elevenlabs: "api.elevenlabs.io"
+        case .higgsfield: "api.higgsfield.ai"
         default: "the provider"
         }
     }
@@ -489,6 +541,10 @@ private extension ProviderID {
         case .openrouter: "Paste an OpenRouter API key."
         case .claudeAPI: "Paste an Anthropic Admin key."
         case .openaiAPI: "Paste an OpenAI Admin key."
+        case .deepseek: "Paste a DeepSeek API key."
+        case .xai: "Paste an xAI management key."
+        case .elevenlabs: "Paste an ElevenLabs API key."
+        case .higgsfield: "Paste a Higgsfield API key."
         }
     }
 

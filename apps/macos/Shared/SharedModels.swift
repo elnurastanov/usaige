@@ -10,10 +10,14 @@ enum ProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
     case codex
     case copilot
     case gemini
+    case elevenlabs
     // Pay-as-you-go: spend, read with a key the user pastes.
     case openrouter
     case claudeAPI = "claude_api"
     case openaiAPI = "openai_api"
+    case deepseek
+    case xai
+    case higgsfield
 
     var id: String { rawValue }
 
@@ -27,24 +31,28 @@ enum ProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .openrouter: "OpenRouter"
         case .claudeAPI: "Claude API"
         case .openaiAPI: "OpenAI API"
+        case .elevenlabs: "ElevenLabs"
+        case .deepseek: "DeepSeek"
+        case .xai: "xAI"
+        case .higgsfield: "Higgsfield"
         }
     }
 
     /// Pay-as-you-go cards are listed under their own heading and connect with a pasted key.
     var isPayAsYouGo: Bool {
         switch self {
-        case .openrouter, .claudeAPI, .openaiAPI: true
+        case .openrouter, .claudeAPI, .openaiAPI, .deepseek, .xai, .higgsfield: true
         default: false
         }
     }
 
     /// Connects with a key or token the user pastes (Copilot too: a GitHub token).
-    var usesPastedKey: Bool { isPayAsYouGo || self == .copilot }
+    var usesPastedKey: Bool { isPayAsYouGo || self == .copilot || self == .elevenlabs }
 
     /// Whether the card offers a budget (OpenRouter's own key limit plays that part).
     var hasBudget: Bool {
         switch self {
-        case .claudeAPI, .openaiAPI, .copilot: true
+        case .claudeAPI, .openaiAPI, .copilot, .higgsfield: true
         default: false
         }
     }
@@ -53,10 +61,11 @@ enum ProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
     var brandColor: Color {
         switch self {
         case .anthropic, .claudeAPI: Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255) // Claude orange #D97757
-        case .cursor, .codex, .openaiAPI: .primary
+        case .cursor, .codex, .openaiAPI, .xai, .elevenlabs, .higgsfield: .primary
         case .copilot: Color(red: 0x6E / 255, green: 0x40 / 255, blue: 0xC9 / 255) // #6E40C9
         case .gemini: Color(red: 0x1A / 255, green: 0x73 / 255, blue: 0xE8 / 255) // #1A73E8
         case .openrouter: Color(red: 0x52 / 255, green: 0x54 / 255, blue: 0xD8 / 255) // #5254D8
+        case .deepseek: Color(red: 0x4D / 255, green: 0x6B / 255, blue: 0xFE / 255) // #4D6BFE
         }
     }
 
@@ -69,12 +78,16 @@ enum ProviderID: String, Codable, CaseIterable, Identifiable, Sendable {
         case .copilot: "ProviderCopilot"
         case .gemini: "ProviderGemini"
         case .openrouter: "ProviderOpenRouter"
+        case .deepseek: "ProviderDeepSeek"
+        case .xai: "ProviderXAI"
+        case .elevenlabs: "ProviderElevenLabs"
+        case .higgsfield: "ProviderHiggsfield"
         }
     }
 }
 
 enum StoredUnit: String, Codable, Sendable {
-    case percent, cents, requests
+    case percent, cents, requests, balance
 }
 
 struct StoredMeter: Codable, Hashable, Identifiable, Sendable {

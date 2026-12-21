@@ -22,6 +22,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var model: AppModel!
     private var window: MainWindow!
     private var statusItem: StatusItemController!
+    /// Started by macOS at login: stay in the background (menu bar, widgets, refresh), no window.
+    private var launchedAtLogin = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        launchedAtLogin = LoginItem.launchedAtLogin
+        if launchedAtLogin { NSApp.setActivationPolicy(.accessory) } // no Dock icon until the window opens
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
@@ -31,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             self?.window.show()
             if let provider { self?.model.focusedProvider = provider }
         })
-        window.show()
+        if !launchedAtLogin { window.show() }
         if model.alertsEnabled && ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_DIR"] == nil {
             Notifier.requestPermission()
         }

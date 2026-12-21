@@ -15,8 +15,8 @@ enum UsageFormat {
 
     static func amount(_ value: Double, unit: StoredUnit) -> String {
         switch unit {
-        case .cents: dollars(value / 100)
-        case .requests: "\(Int(value.rounded()))"
+        case .cents, .balance: dollars(value / 100)
+        case .requests: Int(value.rounded()).formatted()
         case .percent: percent(value)
         }
     }
@@ -62,8 +62,10 @@ enum UsageFormat {
         var parts: [String] = []
         if let used = meter.used, meter.unit != .percent {
             if let limit = meter.limit {
-                let share = meter.usedPercent.map { "\(percent($0)) of " } ?? "\(amount(used, unit: meter.unit)) of "
-                parts.append(meter.unit == .cents ? "\(share)\(amount(limit, unit: meter.unit))" : "\(amount(used, unit: meter.unit)) of \(amount(limit, unit: meter.unit))")
+                // The amount, not the percent: the percent is already the row's value ("$1,320 of $2,000").
+                parts.append("\(amount(used, unit: meter.unit)) of \(amount(limit, unit: meter.unit))")
+            } else if meter.unit == .balance {
+                parts.append("\(amount(used, unit: meter.unit)) left")
             } else if meter.unit != .cents {
                 parts.append("\(amount(used, unit: meter.unit)) used")
             }
@@ -230,7 +232,7 @@ struct PrimaryMeterView: View {
                     Text(meter.label).font(.callout.weight(.semibold)).lineLimit(1)
                     if let used = meter.used, meter.unit != .percent {
                         Text(meter.limit.map { "\(UsageFormat.amount(used, unit: meter.unit)) of \(UsageFormat.amount($0, unit: meter.unit))" }
-                             ?? UsageFormat.amount(used, unit: meter.unit))
+                             ?? (meter.unit == .balance ? "\(UsageFormat.amount(used, unit: meter.unit)) left" : UsageFormat.amount(used, unit: meter.unit)))
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     if let reset = meter.resetsAt {

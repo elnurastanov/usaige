@@ -165,6 +165,21 @@ impl Model {
             last_refresh: inner.last_refresh,
             refreshing: inner.refreshing,
             show_in_tray: inner.settings.show_in_tray,
+            open_at_login: !inner.demo && crate::support::autostart::is_enabled(),
+            check_updates: inner.settings.check_updates,
+            update: inner
+                .settings
+                .found_update
+                .as_ref()
+                .filter(|f| {
+                    inner.settings.check_updates
+                        && !inner.demo
+                        && f.from == env!("CARGO_PKG_VERSION")
+                })
+                .map(|f| crate::model::UpdateView {
+                    version: f.version.clone(),
+                    url: f.url.clone(),
+                }),
             alerts_enabled: inner.settings.alerts_enabled,
             alert_sound: inner.settings.alert_sound,
             demo: inner.demo,
@@ -352,6 +367,19 @@ impl Model {
         self.notify();
     }
 
+    /// Err: a message to show by the switch.
+    pub fn set_open_at_login(&self, on: bool) -> Result<(), String> {
+        if self.lock().demo {
+            return Err("Not in the demo.".into());
+        }
+        let result = crate::support::autostart::set(on);
+        if let Err(e) = &result {
+            log::warn!("open at login: {e}");
+        }
+        self.notify();
+        result
+    }
+
     pub fn set_show_in_tray(&self, show: bool) {
         self.lock().settings.show_in_tray = show;
         self.save_settings();
@@ -388,6 +416,69 @@ impl Model {
             inner.last_refresh = Some(now_unix());
         }
         self.persist();
+        self.notify();
+        self.check_for_update_if_due().await;
+    }
+
+    pub fn set_check_updates(self: &Arc<Self>, on: bool) {
+        self.lock().settings.check_updates = on;
+        self.save_settings();
+        self.notify();
+        if on {
+            let me = self.clone();
+            tauri::async_runtime::spawn(async move { me.check_for_update_if_due().await });
+        }
+    }
+
+    /// Opens the release page of the update the check found (never anything else).
+    pub fn open_update(&self) {
+        let url = self
+            .lock()
+            .settings
+            .found_update
+            .as_ref()
+            .map(|f| f.url.clone());
+        if let Some(url) = url {
+            use tauri_plugin_opener::OpenerExt;
+            if let Err(e) = self.app.opener().open_url(url, None::<&str>) {
+                log::warn!("can't open the release page: {e}");
+            }
+        }
+    }
+
+    /// Asks GitHub for the latest release at most once a day (core `update_check_request`). Quiet on failure:
+    /// the next day tries again.
+    async fn check_for_update_if_due(self: &Arc<Self>) {
+        {
+            let inner = self.lock();
+            let due = inner
+                .settings
+                .last_update_check
+                .is_none_or(|last| now_unix() - last >= 24 * 3600);
+            if !inner.settings.check_updates || inner.demo || !due {
+                return;
+            }
+        }
+        let r = crate::support::http::send(usaige_core::update::update_check_request()).await;
+        if r.status == 0 {
+            return;
+        }
+        let current = env!("CARGO_PKG_VERSION");
+        let Ok(found) =
+            usaige_core::update::update_parse_latest(r.status, r.body, current.to_string())
+        else {
+            return;
+        };
+        {
+            let mut inner = self.lock();
+            inner.settings.last_update_check = Some(now_unix());
+            inner.settings.found_update = found.map(|u| crate::support::store::FoundUpdate {
+                version: u.version,
+                url: u.url,
+                from: current.to_string(),
+            });
+        }
+        self.save_settings();
         self.notify();
     }
 

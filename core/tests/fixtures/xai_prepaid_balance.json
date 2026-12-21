@@ -1,0 +1,12 @@
+{
+  "changes": [
+    {
+      "teamId": "11111111-2222-3333-4444-555555555555",
+      "changeOrigin": "PURCHASE",
+      "topupStatus": "SUCCEEDED",
+      "amount": { "val": "-1000" },
+      "createTime": "2026-12-02T10:00:00Z"
+    }
+  ],
+  "total": { "val": "-1000" }
+}

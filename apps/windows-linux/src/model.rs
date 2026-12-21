@@ -12,23 +12,33 @@ pub enum ProviderId {
     Codex,
     Copilot,
     Gemini,
+    #[serde(rename = "elevenlabs")]
+    ElevenLabs,
     #[serde(rename = "openrouter")]
     OpenRouter,
     ClaudeApi,
     OpenaiApi,
+    #[serde(rename = "deepseek")]
+    DeepSeek,
+    Xai,
+    Higgsfield,
 }
 
 impl ProviderId {
     /// In the order of the window: subscriptions, then pay-as-you-go.
-    pub const ALL: [ProviderId; 8] = [
+    pub const ALL: [ProviderId; 12] = [
         ProviderId::Anthropic,
         ProviderId::Cursor,
         ProviderId::Codex,
         ProviderId::Copilot,
         ProviderId::Gemini,
+        ProviderId::ElevenLabs,
         ProviderId::OpenRouter,
         ProviderId::ClaudeApi,
         ProviderId::OpenaiApi,
+        ProviderId::DeepSeek,
+        ProviderId::Xai,
+        ProviderId::Higgsfield,
     ];
 
     pub fn display_name(self) -> &'static str {
@@ -41,6 +51,10 @@ impl ProviderId {
             ProviderId::OpenRouter => "OpenRouter",
             ProviderId::ClaudeApi => "Claude API",
             ProviderId::OpenaiApi => "OpenAI API",
+            ProviderId::ElevenLabs => "ElevenLabs",
+            ProviderId::DeepSeek => "DeepSeek",
+            ProviderId::Xai => "xAI",
+            ProviderId::Higgsfield => "Higgsfield",
         }
     }
 
@@ -55,6 +69,10 @@ impl ProviderId {
             ProviderId::OpenRouter => "openrouter",
             ProviderId::ClaudeApi => "claude_api",
             ProviderId::OpenaiApi => "openai_api",
+            ProviderId::ElevenLabs => "elevenlabs",
+            ProviderId::DeepSeek => "deepseek",
+            ProviderId::Xai => "xai",
+            ProviderId::Higgsfield => "higgsfield",
         }
     }
 
@@ -66,20 +84,28 @@ impl ProviderId {
     pub fn is_pay_as_you_go(self) -> bool {
         matches!(
             self,
-            ProviderId::OpenRouter | ProviderId::ClaudeApi | ProviderId::OpenaiApi
+            ProviderId::OpenRouter
+                | ProviderId::ClaudeApi
+                | ProviderId::OpenaiApi
+                | ProviderId::DeepSeek
+                | ProviderId::Xai
+                | ProviderId::Higgsfield
         )
     }
 
     /// Connected with a key the user pastes into Usaige.
     pub fn uses_pasted_key(self) -> bool {
-        self.is_pay_as_you_go() || self == ProviderId::Copilot
+        self.is_pay_as_you_go() || matches!(self, ProviderId::Copilot | ProviderId::ElevenLabs)
     }
 
     /// Has a budget the user sets in Usaige (Copilot: the plan's monthly AI credits).
     pub fn has_budget(self) -> bool {
         matches!(
             self,
-            ProviderId::ClaudeApi | ProviderId::OpenaiApi | ProviderId::Copilot
+            ProviderId::ClaudeApi
+                | ProviderId::OpenaiApi
+                | ProviderId::Copilot
+                | ProviderId::Higgsfield
         )
     }
 }
@@ -90,6 +116,8 @@ pub enum Unit {
     Percent,
     Cents,
     Requests,
+    /// Money left on a prepaid balance, in cents.
+    Balance,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -171,6 +199,7 @@ impl StoredUsage {
                         MeterUnit::Percent => Unit::Percent,
                         MeterUnit::Cents => Unit::Cents,
                         MeterUnit::Requests => Unit::Requests,
+                        MeterUnit::Balance => Unit::Balance,
                     },
                     resets_at: m.resets_at,
                     window_seconds: m.window_seconds,
@@ -216,6 +245,12 @@ pub struct LastAlert {
     pub at: i64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateView {
+    pub version: String,
+    pub url: String,
+}
+
 /// Everything the window shows; sent with every change (`state` event).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -225,6 +260,11 @@ pub struct View {
     pub last_refresh: Option<i64>,
     pub refreshing: bool,
     pub show_in_tray: bool,
+    /// Starts hidden at login (read from the system each time).
+    pub open_at_login: bool,
+    pub check_updates: bool,
+    /// A newer release on GitHub: version and release page.
+    pub update: Option<UpdateView>,
     /// Usage alerts at 80 / 95 % (SPEC §3.5): the global switch and sound at 95 %.
     pub alerts_enabled: bool,
     pub alert_sound: bool,
@@ -264,10 +304,27 @@ pub fn percent(value: f64) -> String {
 #[cfg_attr(windows, allow(dead_code))] // the GNOME tray menu only
 pub fn amount(value: f64, unit: Unit) -> String {
     match unit {
-        Unit::Cents => dollars(value / 100.0),
-        Unit::Requests => format!("{}", value.round() as i64),
+        Unit::Cents | Unit::Balance => dollars(value / 100.0),
+        Unit::Requests => grouped(value.round() as i64),
         Unit::Percent => percent(value),
     }
+}
+
+/// 12345 → "12,345".
+#[cfg_attr(windows, allow(dead_code))] // the GNOME tray menu only
+fn grouped(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 {
+        out.insert(0, '-');
+    }
+    out
 }
 
 #[cfg_attr(windows, allow(dead_code))] // the GNOME tray menu only
@@ -323,6 +380,7 @@ pub fn meter_summary(m: &StoredMeter, now: i64) -> String {
     if let (Some(used), true) = (m.used, m.unit != Unit::Percent) {
         parts.push(match m.limit {
             Some(limit) => format!("{} of {}", amount(used, m.unit), amount(limit, m.unit)),
+            None if m.unit == Unit::Balance => format!("{} left", amount(used, m.unit)),
             None => format!("{} used", amount(used, m.unit)),
         });
     }
@@ -354,6 +412,9 @@ mod tests {
         assert_eq!(percent(100.0), "100%");
         assert_eq!(amount(1234.0, Unit::Cents), "$12.34");
         assert_eq!(amount(123_456.0, Unit::Cents), "$1,235");
+        assert_eq!(amount(10_000.0, Unit::Requests), "10,000");
+        assert_eq!(amount(50.0, Unit::Requests), "50");
+        assert_eq!(amount(1234.0, Unit::Balance), "$12.34");
         assert_eq!(countdown(100, 200), "now");
         assert_eq!(countdown(30, 0), "1m");
         assert_eq!(countdown(4 * 3600 + 12 * 60, 0), "4h 12m");
