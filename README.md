@@ -1,8 +1,19 @@
-<img src="design/usaige-icon.svg" width="96" alt="Usaige icon">
+<div align="center">
+
+<img src="design/usaige-icon.svg" width="128" alt="Usaige icon">
 
 # Usaige
 
-**Your AI limits and spend, at a glance.** Usaige shows how much of your AI plans you have used — session, weekly
+Your AI plan limits and API spend, at a glance.
+
+[![CI](https://img.shields.io/github/actions/workflow/status/elnurastanov/usaige/ci.yml?event=pull_request&label=CI&logo=github)](https://github.com/elnurastanov/usaige/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/elnurastanov/usaige?label=release&color=e05d44)](https://github.com/elnurastanov/usaige/releases/latest)
+[![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-21A9B5)](#install-macos-14)
+[![License](https://img.shields.io/github/license/elnurastanov/usaige?color=blue)](LICENSE)
+
+</div>
+
+Usaige shows how much of your AI plans you have used — session, weekly
 and monthly limits and when they reset — and what your pay-as-you-go APIs cost this month, in the macOS menu bar and
 widgets, and in the Windows and Linux tray. Alerts at 80 % and 95 %. Android comes after the desktop 1.0.
 
