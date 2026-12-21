@@ -479,7 +479,9 @@ live" in each section.
   `cost` (USD decimal strings, Higgsfield's estimate) summed per day → `spend_snapshot` ("This month", "Today")
   with the user's optional budget. Non-USD → parse error. The app checks the `id:secret` shape before sending.
 - Credits of the Higgsfield app plans have no official API and are not shown.
-- Fixture `higgsfield_usage.json`: constructed from the documented example. Unverified live: everything.
+- Fixtures: `higgsfield_usage.json` constructed from the documented example; `higgsfield_usage_empty_live.json`
+  **live** (a new key without usage, December 2026: `time_series: []`, `total: 0`, `page: 1`, `limit: 100`; the
+  auth and query were accepted). Unverified live: buckets with costs (`cost` units, `currency`) and paging.
 
 ### 6.13 Checking a parser against a live answer
 `scripts/check-provider.sh <deepseek|xai|elevenlabs|higgsfield|openrouter>` asks for a key (hidden; curl reads it

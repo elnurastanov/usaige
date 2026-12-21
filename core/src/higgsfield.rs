@@ -138,6 +138,18 @@ mod tests {
         assert!((s.meters[1].used.unwrap() - 194.0).abs() < 1e-6);
     }
 
+    /// A real answer for a new key without usage (December 2026).
+    #[test]
+    fn parses_a_live_empty_month() {
+        let live = include_str!("../tests/fixtures/higgsfield_usage_empty_live.json");
+        let page = higgsfield_parse_usage(200, live.into()).unwrap();
+        assert!(page.days.is_empty());
+        assert_eq!(page.next_page, None);
+        let s = crate::spend::spend_snapshot_at("higgsfield".into(), None, &page.days, None, NOW);
+        assert_eq!(s.meters[0].used, Some(0.0));
+        assert!(s.meters[0].used.unwrap().is_sign_positive());
+    }
+
     #[test]
     fn pages_and_errors() {
         let more = r#"{"time_series":[{"bucket":"2026-12-01T00:00:00Z","results":[]}],"total":150,"page":1,"limit":100}"#;
