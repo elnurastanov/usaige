@@ -7,6 +7,8 @@
 # private temporary file that is deleted on exit). Calls the same read-only endpoint Usaige calls, runs the answer
 # through Usaige's parser (usaige-check) and saves a redacted copy of the answer in provider-checks/ (git-ignored).
 # Look the redacted copy over before you share it or add it as a test fixture.
+# Run with bash even when started as `sh scripts/check-provider.sh`.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -euo pipefail
 
 provider="${1:-}"
@@ -21,6 +23,32 @@ mkdir -p "$OUT"
 TMP="$(mktemp -d)"
 chmod 700 "$TMP"
 trap 'rm -rf "$TMP"' EXIT
+
+# Usaige's core needs Rust 1.88 or newer. Without RUSTUP_TOOLCHAIN set, use the newest installed rustup toolchain
+# that is new enough when the default one is older.
+rust_ok() { # <rustc --version output> → true when ≥ 1.88
+  local v="${1#rustc }"; v="${v%% *}"; local major="${v%%.*}" rest="${v#*.}"; local minor="${rest%%.*}"
+  [ "${major:-0}" -gt 1 ] || { [ "${major:-0}" -eq 1 ] && [ "${minor:-0}" -ge 88 ]; }
+}
+if [ -z "${RUSTUP_TOOLCHAIN:-}" ] && ! rust_ok "$(rustc --version 2>/dev/null || echo 'rustc 0.0.0')"; then
+  if command -v rustup >/dev/null; then
+    for t in $(rustup toolchain list 2>/dev/null | awk '{print $1}'); do
+      if rust_ok "$(rustup run "$t" rustc --version 2>/dev/null || echo 'rustc 0.0.0')"; then export RUSTUP_TOOLCHAIN="$t"; break; fi
+    done
+  fi
+  if [ -z "${RUSTUP_TOOLCHAIN:-}" ]; then
+    echo "Usaige needs Rust 1.88 or newer ($(rustc --version 2>/dev/null || echo 'no rustc') found). Run: rustup update stable" >&2
+    exit 1
+  fi
+fi
+
+# Build the checker once, before asking for the key.
+echo "Building the parser checker (first time takes a minute)…"
+if ! cargo build -q --manifest-path "$ROOT/Cargo.toml" -p usaige-core --bin usaige-check; then
+  echo "Couldn't build usaige-check; see the error above." >&2
+  exit 1
+fi
+CHECKER="$ROOT/target/debug/usaige-check"
 
 case "$provider" in
   xai) prompt="xAI management key" ;;
@@ -42,13 +70,15 @@ headers="$TMP/headers"
   printf 'Accept: application/json\n' >> "$headers" )
 unset KEY
 
-check() { cargo run -q --manifest-path "$ROOT/Cargo.toml" -p usaige-core --bin usaige-check -- "$@"; }
+check() { "$CHECKER" "$@"; }
 
 # GET <name> <url> → prints the saved file (<name>.<status>.json).
 get() {
   local name="$1" url="$2" status
   status="$(curl -sS --proto '=https' --max-time 30 -H @"$headers" -o "$TMP/$name.body" -w '%{http_code}' "$url" || echo 0)"
+  status="${status:0:3}"
   mv "$TMP/$name.body" "$TMP/$name.$status.json" 2>/dev/null || : > "$TMP/$name.$status.json"
+  echo "$name: HTTP $status" >&2
   echo "$TMP/$name.$status.json"
 }
 
@@ -59,7 +89,7 @@ save() {
     echo "Redacted answer: $dest"
   else
     rm -f "$dest"
-    echo "($name answer isn't JSON; not saved. HTTP status is in the parser result above.)"
+    echo "($name answer isn't JSON, so nothing was saved.)"
   fi
 }
 
