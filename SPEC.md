@@ -26,9 +26,9 @@ Non-goals (for now): team dashboards, historical analytics, cost optimisation ad
 |---|---|---|
 | **M1 — macOS MVP** | 0.1.x | Menu bar + widget + providers window; Anthropic (Claude) and Cursor |
 | M2 — Landing page | (website) | Product page with screenshots, install steps and download links to GitHub Releases; no new app version |
-| M3 — More providers | 0.4.x | Codex (ChatGPT plans), GitHub Copilot, Gemini (Google AI plans), OpenRouter; pay-as-you-go spend (Claude API, OpenAI API, OpenRouter) with pasted keys; alerts at 80/95% (§3.5, §6.3–6.9) |
+| M3 — More providers | 0.4.x | Codex (ChatGPT plans), GitHub Copilot, Gemini (Google AI plans), OpenRouter; pay-as-you-go spend (Claude API, OpenAI API, OpenRouter) with pasted keys; alerts at 80/95% (§3.5, §6.3–6.8) |
 | M4 — Windows & Linux | 0.3.x | Tray apps (Tauri) on the same Rust core; `.exe`, `.deb`, `.rpm`, `.AppImage` (§4.4) |
-| M5 — 1.0 (desktop) | 1.0.0 | Polish, stability, docs |
+| M5 — 1.0 (desktop) | 1.0.0 | DeepSeek, xAI, ElevenLabs, Higgsfield (§6.9–6.12); open at login; update check (§3.6); clearer errors; docs (`docs/`) |
 | M6 — Android (last) | 1.1.x | Kotlin app + home-screen widget (Glance); shows usage shared from the user's computer (LAN / Tailscale pairing) — the phone never signs in to providers; `.apk` + Google Play |
 
 Desktop first: Android and computer → phone sharing come after the desktop 1.0.
@@ -50,14 +50,19 @@ only when every app is at X.Y.Z.
   line "Icon shows your favorite provider's usage" under the title, beside the icon. Off removes Usaige from the
   menu bar; the window and widgets keep working.
 - Tagline "Your AI limits and spend in one place." (demo mode: "Demo: sample data, nothing is fetched.", §10).
-- **Usage alerts** box under the menu bar switch: **Usage alerts** (all providers; "Each card also has its own
+- **App box** at the top: **Show in menu bar**, **Open at login** ("Starts in the background when you log in";
+  `SMAppService.mainApp`, so it is listed in System Settings → Login Items; started at login Usaige shows no window
+  and no Dock icon; switched off there → an amber note with **Open Login Items**) and **Check for updates** (§3.6).
+  Demo mode leaves Open at login disabled.
+- **Usage alerts** box under the app box: **Usage alerts** (all providers; "Each card also has its own
   Alerts switch") and **Sound at 95%** ("The 80% alert is always silent"), both default on (§3.5).
-- The cards come in two sections: **Subscriptions** (Claude, Cursor, Codex, Copilot, Gemini) and
-  **Pay-as-you-go** (OpenRouter, Claude API, OpenAI API). The list scrolls; a provider can be scrolled to (a
+- The cards come in two sections: **Subscriptions** (Claude, Cursor, Codex, Copilot, Gemini, ElevenLabs) and
+  **Pay-as-you-go** (OpenRouter, Claude API, OpenAI API, DeepSeek, xAI, Higgsfield). The list scrolls; a provider can be scrolled to (a
   popover row or an alert opens the window at its card).
 - One card per provider: logo, name, plan badge and favorite star (when connected), all in the provider's colour
   (Claude and Claude API: orange `#D97757`; Cursor, Codex and OpenAI API: monochrome, follows the text colour;
-  Copilot `#6E40C9`; Gemini `#1A73E8`; OpenRouter `#5254D8`). No links to provider consoles. Connected cards have a
+  Copilot `#6E40C9`; Gemini `#1A73E8`; OpenRouter `#5254D8`; DeepSeek `#4D6BFE`; xAI, ElevenLabs and Higgsfield
+  monochrome). No links to provider consoles. Connected cards have a
   small **Alerts** switch (bell) before the button, greyed out while Usage alerts is off. After an alert in the
   current window the card shows "80% alert sent at 14:05. Next alert at 95%." (amber) or "95% alert sent at …"
   (red). No description or status text — the button shows the state:
@@ -68,12 +73,12 @@ only when every app is at X.Y.Z.
     forgets Usaige's key on this Mac. The provider account is untouched.
   - When a provider ends the sign-in (Claude Code signed out, Cursor key expired or deleted), the card goes back to
     **Connect** with a note.
-  - Codex and Gemini work like Claude: through the user's own CLI (§6.3, §6.5). Copilot, OpenRouter, Claude API
-    and OpenAI API: **Connect** opens a sheet to paste a key (secure field), with "Kept in your Keychain on this
+  - Codex and Gemini work like Claude: through the user's own CLI (§6.3, §6.5). Copilot, ElevenLabs and the
+    pay-as-you-go providers: **Connect** opens a sheet to paste a key (secure field), with "Kept in your Keychain on this
     Mac and sent only to <host>." (Windows: Credential Manager; Linux: your keyring) and, for providers with a
     budget, a budget field ($). The key is checked by reading usage with it before it is kept; a refusal shows
     in the sheet. **Disconnect** forgets Usaige's copy; the key stays valid at the provider.
-  - Budget cards (Claude API, OpenAI API, Copilot) end with a line and **Edit budget**: "Budget is yours, set in
+  - Budget cards (Claude API, OpenAI API, Higgsfield, Copilot) end with a line and **Edit budget**: "Budget is yours, set in
     Usaige. Data runs a few minutes behind." / "No budget: dollars spent only, no alerts." (Copilot: "Allowance
     is yours, set in Usaige. 1 AI credit = 1¢." / "Set your plan's monthly AI credits to see the share used and
     get alerts.").
@@ -121,7 +126,12 @@ only when every app is at X.Y.Z.
 - Headline value: percent for plan limits; dollars for pay-as-you-go ("$42.18"); the amount when there is no
   percent.
 - Percent with one decimal below 10 % when fractional ("3.5%"), else whole numbers.
-- Money in USD from cents; request counts as integers; countdown as "4h 12m" / "2d 5h".
+- Money in USD from cents; request and credit counts as grouped integers ("10,000"); countdown as "4h 12m" /
+  "2d 5h".
+- A prepaid **balance** (DeepSeek, xAI prepaid credits) is money left: "$12.34 left", no ring fill, no alerts.
+- A card with an error keeps its last meters and says how old they are: "Can't reach X. … Showing usage from
+  14:05." Server errors (HTTP 5xx) read "X is having problems right now. Usaige will try again."; other HTTP errors
+  show the provider's own message with the status.
 
 ### 3.5 Usage alerts (M3)
 - System notifications when a meter crosses **80 %** (silent) and **95 %** (with the system sound, unless **Sound
@@ -137,6 +147,15 @@ only when every app is at X.Y.Z.
 - Shown only when **both** the global **Usage alerts** switch and the provider's own **Alerts** switch are on.
 - Clicking the notification opens the menu bar popover (macOS) / the providers window at that provider
   (Windows, Linux). macOS asks for notification permission at launch while alerts are on.
+
+### 3.6 Update check (1.0)
+- **Check for updates** (app box, default on): at most once a day, after a refresh, the app asks
+  `GET api.github.com/repos/elnurastanov/usaige/releases/latest` (core `update_check_request` /
+  `update_parse_latest`; drafts and pre-releases don't count). A newer version shows **Usaige X.Y.Z is available**
+  at the top right of the window, which opens that release's page on GitHub (only `github.com/elnurastanov/usaige/
+  releases/…` URLs). Usaige never downloads or installs anything. The finding is kept with the version that was
+  running (macOS `updates.found`, Windows/Linux `settings.json`), so the button goes away once Usaige is updated.
+  Failures are silent; the next day tries again. Off clears the button. Not in demo mode.
 
 ## 4. Architecture
 
@@ -202,7 +221,10 @@ Data model:
   `set_collapsed`, `set_show_in_tray`). The window is one static page (`ui/`): no framework, no build step, strict
   CSP (`'self'` only), DOM built without `innerHTML`; it may only listen to events besides Usaige's own commands.
 - **Window** = the providers window of §3.1, with **Show in tray** instead of Show in menu bar. Opens on launch
-  (`--hidden` starts in the tray only). Closing hides it; Usaige keeps running and refreshing. Starting Usaige
+  (`--hidden` starts in the tray only). **Open at login** (`support/autostart.rs`): Windows writes `"<exe>"
+  --hidden` to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (value `Usaige`); Linux writes
+  `~/.config/autostart/app.usaige.desktop` (`$XDG_CONFIG_HOME` respected; an AppImage starts `$APPIMAGE`). The
+  switch reads the system setting each time. Closing hides it; Usaige keeps running and refreshing. Starting Usaige
   again shows the running copy's window (single instance).
 - **Tray item** (follows Show in tray):
   - Icon: like the macOS ring (§3.2) — ring = time left until the favorite's primary limit resets, number = usage
@@ -285,7 +307,8 @@ providers), and signing in with other apps' client ids.
 Rules (hard requirements):
 - **Never sign in as another app** (no borrowed client ids, redirect URIs, user agents or client-type headers).
 - **Never read other apps' credentials** (Keychain items, files, databases).
-- No Usaige server, no analytics, no crash reporting. Stored on the computer only: usage numbers, plan name and account
+- No Usaige server, no analytics, no crash reporting. Besides providers, the only request is the daily update
+  check to GitHub (§3.6), which the user can switch off. Stored on the computer only: usage numbers, plan name and account
   email (`usage.json`), Usaige's own Cursor key and the keys the user pasted into Usaige (Keychain; on
   Windows/Linux see §4.4). A pasted key is sent only to its provider's API host.
 - CLIs Usaige drives (Claude Code, Codex, Antigravity) are the user's own, unmodified, and keep their own
@@ -419,7 +442,48 @@ live" in each section.
 - Fixture `openai_api_costs.json`: constructed from the documented example. Unverified live: amount units (dollars
   inferred from the example).
 
-### 6.9 Adding a provider
+### 6.9 DeepSeek — a pasted API key
+- `GET api.deepseek.com/user/balance` (Bearer) → `balance_infos[]` (`currency` CNY or USD; `total_balance`,
+  `granted_balance`, `topped_up_balance` as decimal strings). The USD entry → "Balance" (balance unit, §3.4) and,
+  when above 0, "Granted credit". Only CNY → a parse error ("Usaige shows US dollars only"). `is_available: false`
+  → plan badge "Top up needed", else "API key".
+- Fixture `deepseek_balance.json`: constructed from the documented schema. Unverified live: everything.
+
+### 6.10 xAI (Grok API) — a pasted management key
+- A management key (xAI console → Management keys, team scope, billing read). Bearer, host `management-api.x.ai`:
+  1. `GET /auth/management-keys/validation` → `scopeId` when `scope` is `SCOPE_TEAM` (older: `teamId`), checked
+     as a safe id and kept with the key; an organization-scoped key → "needs a key scoped to one team".
+  2. `GET /v1/billing/teams/{team}/postpaid/invoice/preview` → "This month": `coreInvoice.amountBeforeVat` (or
+     `totalWithCorr.val`) against `effectiveSpendingLimit` (both **US cents** as strings; 0 = no limit), reset on
+     the 1st (UTC). 403 → "give it billing read access".
+  3. `GET /v1/billing/teams/{team}/prepaid/balance` → `total.val` (cents; credits are negative, the absolute value
+     is shown) → "Prepaid credits" (balance). Optional: a failure only drops this meter.
+- Fixtures `xai_key_validation.json`, `xai_invoice_preview.json`, `xai_prepaid_balance.json`: constructed from
+  the documented schemas. Unverified live: the balance's sign, and which invoice amount counts against the limit.
+
+### 6.11 ElevenLabs — a pasted API key
+- `GET api.elevenlabs.io/v1/user/subscription` (`xi-api-key`; a restricted key needs "User → Read") →
+  "Credits": `character_count` of `character_limit` (requests unit), reset `next_character_count_reset_unix`,
+  window from `character_refresh_period` (monthly ≈ 30 days). Plan from `tier`. `current_overage.amount` > 0 in
+  USD → "Overage" (cents). Listed under Subscriptions.
+- Fixture `elevenlabs_subscription.json`: constructed from the documented example. Unverified live: everything.
+
+### 6.12 Higgsfield (developer API) — a pasted `KEY_ID:KEY_SECRET`
+- `GET api.higgsfield.ai/models/usage?start=<month start>&end=<now>&timeframe=day&page=&limit=100`
+  (`Authorization: Key <id>:<secret>`), up to 5 pages (`page` × `limit` < `total` → next). `time_series[].results[]`
+  `cost` (USD decimal strings, Higgsfield's estimate) summed per day → `spend_snapshot` ("This month", "Today")
+  with the user's optional budget. Non-USD → parse error. The app checks the `id:secret` shape before sending.
+- Credits of the Higgsfield app plans have no official API and are not shown.
+- Fixture `higgsfield_usage.json`: constructed from the documented example. Unverified live: everything.
+
+### 6.13 Checking a parser against a live answer
+`scripts/check-provider.sh <deepseek|xai|elevenlabs|higgsfield|openrouter>` asks for a key (hidden; curl reads it
+from a private temp file), calls the same read-only endpoints, runs the answers through the core
+(`cargo run -p usaige-core --bin usaige-check -- <provider> <answer.json>`) and saves redacted copies (ids,
+emails, names and keys replaced, numbers kept) in `provider-checks/` (git-ignored). Reviewed copies become `*_live`
+fixtures. `usaige-check redact <file>` redacts any saved answer.
+
+### 6.14 Adding a provider
 1. Core: parsers with fixture tests (note their provenance above); demo data in `core/src/demo.rs`.
 2. Apps: `ProviderID` case, a `UsageProvider` following §5 (drive the provider's own tool, or its public
    third-party login / official API with a key the user pastes), logo in the asset catalog and `ui/common.js`.
@@ -558,7 +622,6 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 
 ## 11. Open questions
 - Cursor: also offer pasting an existing API key (for teams that block key creation).
-- Launch at login (SMAppService) — likely an M1.x setting.
 - Gemini API (pay-as-you-go) billing: Google Cloud Billing needs a service account and BigQuery export; left out.
 - Copilot for organizations (Business / Enterprise billing endpoints) — not in M3.
 
