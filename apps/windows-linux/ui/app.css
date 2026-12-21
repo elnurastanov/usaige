@@ -122,6 +122,8 @@ input[role="switch"]:disabled { opacity: 0.4; cursor: default; }
 .setting-icon { width: 22px; height: 22px; color: var(--muted); stroke-width: 1.6; flex: none; }
 .setting-text { flex: 1; display: flex; flex-direction: column; }
 .setting-text small { color: var(--muted); font-size: 12px; }
+.setting-text small.error-text { color: var(--amber); }
+.setting-group:first-child { margin-top: 0; }
 
 input[role="switch"] {
   appearance: none;

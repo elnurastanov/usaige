@@ -4,35 +4,15 @@ import SwiftUI
 struct ProvidersView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(Settings.showInMenuBar) private var showInMenuBar = true
+    @State private var loginItem = LoginItem.state
+    @State private var loginItemError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider()
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    HStack(spacing: 8) {
-                        Image(systemName: "menubar.rectangle")
-                            .font(.title3)
-                            .foregroundStyle(.secondary)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Show in menu bar")
-                                .font(.callout)
-                            Text("Icon shows your favorite provider's usage")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Toggle("Show in menu bar", isOn: $showInMenuBar)
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+                appBox
 
                 alertsBox
 
@@ -90,6 +70,47 @@ struct ProvidersView: View {
     }
 
     /// The global alerts switch and the sound at 95 %. Each card has its own switch too.
+    /// Menu bar and open at login.
+    private var appBox: some View {
+        VStack(spacing: 0) {
+            settingRow(icon: "menubar.rectangle", title: "Show in menu bar", detail: "Icon shows your favorite provider's usage",
+                       isOn: $showInMenuBar)
+            Divider().padding(.leading, 12)
+            settingRow(icon: "power", title: "Open at login", detail: loginDetail,
+                       isOn: Binding(get: { loginItem != .off }, set: setLoginItem))
+                .disabled(model.isDemo)
+            if loginItem == .needsApproval {
+                HStack {
+                    Text("Usaige is switched off in System Settings → Login Items.")
+                        .font(.caption).foregroundStyle(Color.usageAmber)
+                    Spacer()
+                    Button("Open Login Items") { LoginItem.openSystemSettings() }.controlSize(.small)
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
+            }
+        }
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            loginItem = LoginItem.state
+        }
+    }
+
+    private var loginDetail: String {
+        loginItemError ?? "Starts in the background when you log in"
+    }
+
+    private func setLoginItem(_ on: Bool) {
+        do {
+            try LoginItem.set(on)
+            loginItemError = nil
+        } catch {
+            loginItemError = error.localizedDescription
+        }
+        loginItem = LoginItem.state
+    }
+
     private var alertsBox: some View {
         VStack(spacing: 0) {
             settingRow(icon: "bell", title: "Usage alerts", detail: "All providers. Each card also has its own Alerts switch",

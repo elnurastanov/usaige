@@ -111,6 +111,11 @@ fn set_show_in_tray(show: bool, model: ModelState) {
 }
 
 #[tauri::command]
+fn set_open_at_login(on: bool, model: ModelState) -> Result<(), String> {
+    model.set_open_at_login(on)
+}
+
+#[tauri::command]
 fn hide_popover(app: AppHandle) {
     popover::hide(&app);
 }
@@ -169,6 +174,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
 
 fn main() {
     support::logfile::init();
+    // `--hidden`: started at login (support::autostart), tray only.
     let start_hidden = std::env::args().any(|a| a == "--hidden");
     // Sample data for every provider, nothing fetched or saved (SPEC §10). Debug builds only.
     let demo = cfg!(debug_assertions)
@@ -195,6 +201,7 @@ fn main() {
             set_favorite,
             set_collapsed,
             set_show_in_tray,
+            set_open_at_login,
             hide_popover,
             resize_popover,
             popover_style,

@@ -254,6 +254,8 @@ pub struct View {
     pub last_refresh: Option<i64>,
     pub refreshing: bool,
     pub show_in_tray: bool,
+    /// Starts hidden at login (read from the system each time).
+    pub open_at_login: bool,
     /// Usage alerts at 80 / 95 % (SPEC §3.5): the global switch and sound at 95 %.
     pub alerts_enabled: bool,
     pub alert_sound: bool,

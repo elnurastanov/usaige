@@ -353,6 +353,9 @@ function render() {
     ? "Demo: sample data, nothing is fetched."
     : "Your AI limits and spend in one place.";
   document.getElementById("show-in-tray").checked = state.showInTray;
+  const login = document.getElementById("open-at-login");
+  login.checked = state.openAtLogin;
+  login.disabled = state.demo;
   document.getElementById("alerts-enabled").checked = state.alertsEnabled;
   const sound = document.getElementById("alert-sound");
   sound.checked = state.alertSound;
@@ -368,6 +371,17 @@ function render() {
 
 document.getElementById("show-in-tray").addEventListener("change", (e) => {
   invoke("set_show_in_tray", { show: e.target.checked });
+});
+document.getElementById("open-at-login").addEventListener("change", async (e) => {
+  const detail = document.getElementById("login-detail");
+  try {
+    await invoke("set_open_at_login", { on: e.target.checked });
+    detail.textContent = "Starts in the background when you log in";
+    detail.classList.remove("error-text");
+  } catch (message) {
+    detail.textContent = String(message);
+    detail.classList.add("error-text");
+  }
 });
 document.getElementById("alerts-enabled").addEventListener("change", (e) => {
   invoke("set_alerts", { on: e.target.checked });

@@ -165,6 +165,7 @@ impl Model {
             last_refresh: inner.last_refresh,
             refreshing: inner.refreshing,
             show_in_tray: inner.settings.show_in_tray,
+            open_at_login: !inner.demo && crate::support::autostart::is_enabled(),
             alerts_enabled: inner.settings.alerts_enabled,
             alert_sound: inner.settings.alert_sound,
             demo: inner.demo,
@@ -350,6 +351,19 @@ impl Model {
         self.lock().settings.collapsed.insert(id, collapsed);
         self.save_settings();
         self.notify();
+    }
+
+    /// Err: a message to show by the switch.
+    pub fn set_open_at_login(&self, on: bool) -> Result<(), String> {
+        if self.lock().demo {
+            return Err("Not in the demo.".into());
+        }
+        let result = crate::support::autostart::set(on);
+        if let Err(e) = &result {
+            log::warn!("open at login: {e}");
+        }
+        self.notify();
+        result
     }
 
     pub fn set_show_in_tray(&self, show: bool) {
