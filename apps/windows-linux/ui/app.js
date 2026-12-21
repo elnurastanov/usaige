@@ -353,6 +353,10 @@ function render() {
     ? "Demo: sample data, nothing is fetched."
     : "Your AI limits and spend in one place.";
   document.getElementById("show-in-tray").checked = state.showInTray;
+  document.getElementById("check-updates").checked = state.checkUpdates;
+  const update = document.getElementById("update");
+  update.hidden = !state.update;
+  update.textContent = state.update ? `Usaige ${state.update.version} is available` : "";
   const login = document.getElementById("open-at-login");
   login.checked = state.openAtLogin;
   login.disabled = state.demo;
@@ -383,6 +387,10 @@ document.getElementById("open-at-login").addEventListener("change", async (e) =>
     detail.classList.add("error-text");
   }
 });
+document.getElementById("check-updates").addEventListener("change", (e) => {
+  invoke("set_check_updates", { on: e.target.checked });
+});
+document.getElementById("update").addEventListener("click", () => invoke("open_update"));
 document.getElementById("alerts-enabled").addEventListener("change", (e) => {
   invoke("set_alerts", { on: e.target.checked });
 });

@@ -32,8 +32,10 @@ pub mod openrouter;
 mod response;
 pub mod spend;
 mod timeutil;
+pub mod update;
 pub mod xai;
 
 pub use error::CoreError;
 pub use model::{HttpHeader, HttpRequest, MeterUnit, UsageMeter, UsageSnapshot};
 pub use spend::{CostPage, DailyCost};
+pub use update::UpdateInfo;

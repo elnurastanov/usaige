@@ -37,6 +37,20 @@ pub struct Settings {
     pub provider_alerts: BTreeMap<ProviderId, bool>,
     /// Monthly budgets in cents (Claude API, OpenAI API, Copilot's allowance).
     pub budgets: BTreeMap<ProviderId, f64>,
+    /// "Check for updates": GitHub releases, at most once a day.
+    pub check_updates: bool,
+    /// Unix seconds of the last update check that got an answer.
+    pub last_update_check: Option<i64>,
+    /// A newer release the last check found, and the version that was running then.
+    pub found_update: Option<FoundUpdate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundUpdate {
+    pub version: String,
+    pub url: String,
+    pub from: String,
 }
 
 impl Default for Settings {
@@ -50,6 +64,9 @@ impl Default for Settings {
             alert_sound: true,
             provider_alerts: BTreeMap::new(),
             budgets: BTreeMap::new(),
+            check_updates: true,
+            last_update_check: None,
+            found_update: None,
         }
     }
 }

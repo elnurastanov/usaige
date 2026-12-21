@@ -15,6 +15,8 @@
       <h1 class="brand">Us<span>ai</span>ge</h1>
       <p class="tagline" id="tagline">Your AI limits and spend in one place.</p>
     </div>
+    <button id="update" type="button" class="primary-button update" hidden
+      title="Opens the release page on GitHub. Download the new version there and install it over this one."></button>
   </header>
 
   <section class="settings">
@@ -34,6 +36,14 @@
           <small id="login-detail">Starts in the background when you log in</small>
         </span>
         <input type="checkbox" role="switch" id="open-at-login" aria-labelledby="login-title">
+      </label>
+      <label class="setting">
+        <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v8"/><path d="M8.5 12.5 12 16l3.5-3.5"/></svg>
+        <span class="setting-text">
+          <span id="updates-title">Check for updates</span>
+          <small>Once a day, from Usaige's GitHub releases</small>
+        </span>
+        <input type="checkbox" role="switch" id="check-updates" aria-labelledby="updates-title">
       </label>
     </div>
     <div class="setting-group">

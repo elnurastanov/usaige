@@ -245,6 +245,12 @@ pub struct LastAlert {
     pub at: i64,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdateView {
+    pub version: String,
+    pub url: String,
+}
+
 /// Everything the window shows; sent with every change (`state` event).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -256,6 +262,9 @@ pub struct View {
     pub show_in_tray: bool,
     /// Starts hidden at login (read from the system each time).
     pub open_at_login: bool,
+    pub check_updates: bool,
+    /// A newer release on GitHub: version and release page.
+    pub update: Option<UpdateView>,
     /// Usage alerts at 80 / 95 % (SPEC §3.5): the global switch and sound at 95 %.
     pub alerts_enabled: bool,
     pub alert_sound: bool,

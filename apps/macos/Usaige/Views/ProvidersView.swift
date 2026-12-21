@@ -65,12 +65,20 @@ struct ProvidersView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if let update = model.availableUpdate, let url = URL(string: update.url) {
+                Link(destination: url) {
+                    Label("Usaige \(update.version) is available", systemImage: "arrow.down.circle.fill")
+                        .font(.callout.weight(.medium))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+                .help("Opens the release page on GitHub. Download the new version there and replace this one.")
+            }
         }
         .padding(20)
     }
 
-    /// The global alerts switch and the sound at 95 %. Each card has its own switch too.
-    /// Menu bar and open at login.
+    /// Menu bar, open at login and the update check.
     private var appBox: some View {
         VStack(spacing: 0) {
             settingRow(icon: "menubar.rectangle", title: "Show in menu bar", detail: "Icon shows your favorite provider's usage",
@@ -79,6 +87,9 @@ struct ProvidersView: View {
             settingRow(icon: "power", title: "Open at login", detail: loginDetail,
                        isOn: Binding(get: { loginItem != .off }, set: setLoginItem))
                 .disabled(model.isDemo)
+            Divider().padding(.leading, 12)
+            settingRow(icon: "arrow.down.circle", title: "Check for updates", detail: "Once a day, from Usaige's GitHub releases",
+                       isOn: Binding(get: { model.checkForUpdates }, set: { model.setCheckForUpdates($0) }))
             if loginItem == .needsApproval {
                 HStack {
                     Text("Usaige is switched off in System Settings → Login Items.")
@@ -111,6 +122,7 @@ struct ProvidersView: View {
         loginItem = LoginItem.state
     }
 
+    /// The global alerts switch and the sound at 95 %. Each card has its own switch too.
     private var alertsBox: some View {
         VStack(spacing: 0) {
             settingRow(icon: "bell", title: "Usage alerts", detail: "All providers. Each card also has its own Alerts switch",

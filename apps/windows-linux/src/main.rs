@@ -116,6 +116,16 @@ fn set_open_at_login(on: bool, model: ModelState) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn set_check_updates(on: bool, model: ModelState) {
+    model.inner().set_check_updates(on);
+}
+
+#[tauri::command]
+fn open_update(model: ModelState) {
+    model.open_update();
+}
+
+#[tauri::command]
 fn hide_popover(app: AppHandle) {
     popover::hide(&app);
 }
@@ -202,6 +212,8 @@ fn main() {
             set_collapsed,
             set_show_in_tray,
             set_open_at_login,
+            set_check_updates,
+            open_update,
             hide_popover,
             resize_popover,
             popover_style,

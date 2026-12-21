@@ -94,6 +94,7 @@ button.small { padding: 2px 9px; font-size: 12px; }
   border-bottom: 1px solid var(--line);
 }
 .app-icon { width: 44px; height: 44px; border-radius: 10px; }
+.header .update { margin-left: auto; font-weight: 500; }
 .brand { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
 .brand span { color: var(--accent); }
 .tagline { margin: 2px 0 0; color: var(--muted); }
