@@ -88,9 +88,44 @@ fn main() -> ExitCode {
         }
         Err(e) => {
             println!("Parser error ({}): {e}", kind(&e));
+            if let Some(said) = provider_message(&std::fs::read_to_string(file).unwrap_or_default())
+            {
+                println!("The provider said: {said}");
+            }
             ExitCode::FAILURE
         }
     }
+}
+
+/// The provider's own error text (`message`, `error.message`, `error`, `detail`), with anything that looks like a
+/// key masked, to tell a wrong key type from a missing permission.
+fn provider_message(body: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(body).ok()?;
+    let text = [
+        v.get("message"),
+        v.get("error").and_then(|e| e.get("message")),
+        v.get("error"),
+        v.get("detail"),
+    ]
+    .into_iter()
+    .flatten()
+    .find_map(Value::as_str)?;
+    let masked: Vec<String> = text
+        .split_whitespace()
+        .map(|w| {
+            let looks_like_key = w.len() >= 16
+                && w.chars().filter(|c| c.is_ascii_alphanumeric()).count() >= 12
+                && !w
+                    .chars()
+                    .all(|c| c.is_ascii_alphabetic() || c == '.' || c == ',');
+            if looks_like_key {
+                "[key]".to_string()
+            } else {
+                w.to_string()
+            }
+        })
+        .collect();
+    Some(masked.join(" ").chars().take(300).collect())
 }
 
 enum Out {
@@ -247,6 +282,15 @@ mod tests {
         assert_eq!(r["createTime"], "2026-12-02T10:00:00Z");
         assert_eq!(r["tier"], "starter");
         assert_eq!(r["n"], 5);
+    }
+
+    #[test]
+    fn provider_messages_are_masked() {
+        let body = r#"{"code":16,"message":"Incorrect API key provided: xai-AbCdEf0123456789xyz. Get a management key."}"#;
+        assert_eq!(
+            provider_message(body).unwrap(),
+            "Incorrect API key provided: [key] Get a management key."
+        );
     }
 
     #[test]

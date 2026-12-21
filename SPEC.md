@@ -466,7 +466,9 @@ live" in each section.
   "Credits": `character_count` of `character_limit` (requests unit), reset `next_character_count_reset_unix`,
   window from `character_refresh_period` (monthly ≈ 30 days). Plan from `tier`. `current_overage.amount` > 0 in
   USD → "Overage" (cents). Listed under Subscriptions.
-- Fixture `elevenlabs_subscription.json`: constructed from the documented example. Unverified live: everything.
+- Fixtures: `elevenlabs_subscription.json` constructed from the documented example;
+  `elevenlabs_subscription_free_live.json` **live** (a free account, December 2026: `tier` "free", 10,000 credits,
+  overage "0"). Unverified live: paid tiers and overage.
 
 ### 6.12 Higgsfield (developer API) — a pasted `KEY_ID:KEY_SECRET`
 - `GET api.higgsfield.ai/models/usage?start=<month start>&end=<now>&timeframe=day&page=&limit=100`

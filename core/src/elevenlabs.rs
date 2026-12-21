@@ -133,6 +133,21 @@ mod tests {
         assert_eq!(m.window_seconds, Some(30 * 86_400));
     }
 
+    /// A real answer for a free account (December 2026).
+    #[test]
+    fn parses_a_live_free_account() {
+        let live = include_str!("../tests/fixtures/elevenlabs_subscription_free_live.json");
+        let s = parse_at(200, live, NOW).unwrap();
+        assert_eq!(s.plan.as_deref(), Some("Free"));
+        assert_eq!(s.meters.len(), 1); // overage "0" adds no meter
+        let m = &s.meters[0];
+        assert_eq!(m.used, Some(0.0));
+        assert_eq!(m.limit, Some(10_000.0));
+        assert_eq!(m.used_percent, Some(0.0));
+        assert_eq!(m.resets_at, Some(1_800_478_245));
+        assert_eq!(m.window_seconds, Some(30 * 86_400));
+    }
+
     #[test]
     fn overage_and_errors() {
         let json = r#"{"tier":"creator","character_count":120000,"character_limit":100000,
