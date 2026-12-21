@@ -447,7 +447,9 @@ live" in each section.
   `granted_balance`, `topped_up_balance` as decimal strings). The USD entry → "Balance" (balance unit, §3.4) and,
   when above 0, "Granted credit". Only CNY → a parse error ("Usaige shows US dollars only"). `is_available: false`
   → plan badge "Top up needed", else "API key".
-- Fixture `deepseek_balance.json`: constructed from the documented schema. Unverified live: everything.
+- Fixtures: `deepseek_balance.json` constructed from the documented schema; `deepseek_balance_empty_live.json`
+  **live** (a new account without credit, December 2026: one USD entry of "0.00", `is_available: false`).
+  Unverified live: a topped-up or granted balance, and CNY accounts.
 
 ### 6.10 xAI (Grok API) — a pasted management key
 - A management key (xAI console → Management keys, team scope, billing read). Bearer, host `management-api.x.ai`:

@@ -124,6 +124,17 @@ mod tests {
         assert_eq!(s.meters[0].used, Some(0.0));
     }
 
+    /// A real answer for a new account without credit (December 2026).
+    #[test]
+    fn parses_a_live_empty_account() {
+        let live = include_str!("../tests/fixtures/deepseek_balance_empty_live.json");
+        let s = parse_at(200, live, NOW).unwrap();
+        assert_eq!(s.plan.as_deref(), Some("Top up needed"));
+        assert_eq!(s.meters.len(), 1); // no granted credit
+        assert_eq!(s.meters[0].used, Some(0.0));
+        assert_eq!(s.meters[0].unit, MeterUnit::Balance);
+    }
+
     #[test]
     fn errors() {
         let cny = r#"{"is_available":true,"balance_infos":[{"currency":"CNY","total_balance":"110.00"}]}"#;
