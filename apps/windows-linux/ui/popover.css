@@ -76,7 +76,7 @@ html.themed body { font-family: var(--theme-font), system-ui, sans-serif; }
 .section-head .star { width: 12px; height: 12px; color: var(--brand); }
 .section-head .star svg { width: 12px; height: 12px; fill: currentColor; }
 
-/* Everything but the favorite: one line each, the meter closest to its limit. Click opens the card. */
+/* Everything but the favorite: one line each, its main metric. Click opens the card. */
 .rows { display: flex; flex-direction: column; margin: 0 -14px; }
 .row {
   --brand: var(--text);
@@ -95,9 +95,11 @@ html.themed body { font-family: var(--theme-font), system-ui, sans-serif; }
 .row:hover:not(:disabled) { background: var(--button); }
 .row .logo-small { width: 14px; height: 14px; color: var(--brand); display: grid; place-items: center; flex: none; }
 .row .logo-small svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
-.row-name { width: 92px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
+.row-name { width: 116px; flex: none; display: flex; flex-direction: column; overflow: hidden; }
 .row-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-name small { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-name .account { color: var(--muted); }
+.row-name small.near { color: var(--meter); }
 .row .bar { flex: 1; height: 5px; }
 .row .bar.empty { visibility: hidden; }
 .row-value { min-width: 62px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--meter); white-space: nowrap; }
@@ -111,6 +113,7 @@ html.themed body { font-family: var(--theme-font), system-ui, sans-serif; }
 .section-head .logo-small { width: 14px; height: 14px; color: var(--brand); display: grid; place-items: center; }
 .section-head .logo-small svg { width: 14px; height: 14px; fill: currentColor; stroke: none; }
 .section-head .name { font-size: 14px; }
+.section-head .name .account { font-weight: 400; color: var(--muted); }
 .section-head .plan-grey {
   font-size: 11px;
   font-weight: 500;

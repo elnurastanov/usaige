@@ -91,10 +91,11 @@ impl ksni::Tray for Tray {
     }
 
     fn tool_tip(&self) -> ToolTip {
+        let tip = icon_and_tooltip(&self.view).map_or_else(|| "Usaige".into(), |(_, tip)| tip);
+        let (title, description) = tip.split_once('\n').unwrap_or((&tip, ""));
         ToolTip {
-            title: icon_and_tooltip(&self.view)
-                .map(|(_, tip)| tip)
-                .unwrap_or_else(|| "Usaige".into()),
+            title: title.into(),
+            description: description.into(),
             ..Default::default()
         }
     }
@@ -165,12 +166,12 @@ fn usage_lines(view: &View, now: i64) -> Vec<String> {
     }
     let mut lines = Vec::new();
     for p in providers {
-        let mut header = p.name.to_string();
+        let mut header = p.title.clone();
         if let Some(plan) = p.usage.as_ref().and_then(|u| u.plan.as_ref()) {
             header.push_str(&format!(" · {plan}"));
         }
         lines.push(header);
-        for m in p.usage.iter().flat_map(|u| &u.meters) {
+        for m in p.ordered_meters() {
             lines.push(format!("    {}: {}", m.label, model::meter_summary(m, now)));
         }
         if let Some(error) = &p.error {

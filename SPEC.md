@@ -7,7 +7,8 @@ tray; Android comes later.
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
-- Status: **v1.0.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5);
+- Status: **v1.1.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
+  several accounts and main metric (§3.7, §3.8);
   M2 landing page live**
 
 ## 1. Goals
@@ -59,7 +60,7 @@ only when every app is at X.Y.Z.
 - The cards come in two sections: **Subscriptions** (Claude, Cursor, Codex, Copilot, Gemini, ElevenLabs) and
   **Pay-as-you-go** (OpenRouter, Claude API, OpenAI API, DeepSeek, xAI, Higgsfield). The list scrolls; a provider can be scrolled to (a
   popover row or an alert opens the window at its card).
-- One card per provider: logo, name, plan badge and favorite star (when connected), all in the provider's colour
+- One card per account (§3.7): logo, name, plan badge and favorite star (when connected), all in the provider's colour
   (Claude and Claude API: orange `#D97757`; Cursor, Codex and OpenAI API: monochrome, follows the text colour;
   Copilot `#6E40C9`; Gemini `#1A73E8`; OpenRouter `#5254D8`; DeepSeek `#4D6BFE`; xAI, ElevenLabs and Higgsfield
   monochrome). No links to provider consoles. Connected cards have a
@@ -87,9 +88,10 @@ only when every app is at X.Y.Z.
   bars. Plans show percents; pay-as-you-go shows dollars ("$42" in the ring, "$42.18 of $100.00" under it), with a
   ring only against a budget or key limit. Meters turn amber at 80 % and red at 95 % (§3.4).
 - Cards are **collapsible**: a chevron at the right of a connected card hides its meters; the collapsed card shows
-  just the primary meter's % next to the button. Errors stay visible. Remembered per provider (`collapsed.<id>`).
+  just the primary meter's % next to the button. Errors stay visible. Remembered per account (`collapsed.<key>`).
 - Layout (macOS): header, settings and the footer stay fixed; the sections and cards scroll.
-- **Favorite** (star): exactly one connected provider (default: the first connected one). It drives the menu bar
+- **Main metric:** a click on a limit next to the ring makes it the card's main one (§3.8).
+- **Favorite** (star): exactly one connected account (default: the first connected one). It drives the menu bar
   ring and the small widget, and is listed first in the menu and the medium/large widgets.
 - Footer: "Usage updated <relative time> · refreshes every 5 min" and **Refresh now** (fetches all connected
   providers immediately; disabled while nothing is connected).
@@ -106,14 +108,15 @@ only when every app is at X.Y.Z.
 - **Left click:** usage popover (320 pt wide, at most 520 pt or 70 % of the screen tall; the list scrolls past
   that): header with refresh; the **favorite** in full (logo, name, plan badge, star, every meter, "80% alert
   sent" when one fired), then **one line per other connected provider**: logo, name, a bar and the value of the
-  meter closest to its limit (labelled under the name when it isn't the provider's usual one, e.g. "Weekly");
+  meter closest to its limit (labelled under the name when it isn't the provider's usual one, e.g. "Weekly";
+  with a main metric the user chose, that one, and any other limit at 80 % or more named under the account, §3.8);
   "Needs attention" on an error. Clicking a line opens the window at that provider's card. Footer with the last
   update time. No buttons in the footer.
 - **Right click** (or control-click): menu with **Open Usaige**, then **Quit Usaige**.
 - With nothing connected: "Right-click the menu bar icon, choose Open Usaige, then click Connect next to a provider."
 
 ### 3.3 Widget ("AI usage")
-- Sizes: small (the favorite provider only — big ring for the primary meter with reset time, plus the next meter),
+- Sizes: small (the favorite account only — big ring for the main metric with reset time, plus the next meter),
   medium (2 providers side by side, 3 meters each), large (up to 4 providers, 5 meters, reset times).
 - Medium/large: every connected provider, favorite first (independent of the menu bar switch). Placeholder data
   in the gallery.
@@ -144,7 +147,9 @@ only when every app is at X.Y.Z.
   below 75 %. The logic is the core's `check_alerts`; the apps keep its marks (macOS: `alerts.marks` in
   UserDefaults; Windows/Linux: `alerts.json`) and call it after every reading, also while alerts are off, so
   turning them on later doesn't fire for an old crossing.
-- Shown only when **both** the global **Usage alerts** switch and the provider's own **Alerts** switch are on.
+- Each account alerts on its own, under its name ("Claude Work · Weekly at 95%"). The main metric (§3.8) changes
+  nothing here: every limit alerts.
+- Shown only when **both** the global **Usage alerts** switch and the account's own **Alerts** switch are on.
 - Clicking the notification opens the menu bar popover (macOS) / the providers window at that provider
   (Windows, Linux). macOS asks for notification permission at launch while alerts are on.
 
@@ -156,6 +161,37 @@ only when every app is at X.Y.Z.
   releases/…` URLs). Usaige never downloads or installs anything. The finding is kept with the version that was
   running (macOS `updates.found`, Windows/Linux `settings.json`), so the button goes away once Usaige is updated.
   Failures are silent; the next day tries again. Off clears the button. Not in demo mode.
+
+### 3.7 Several accounts of one provider
+- **Add account** (small button, bottom right of the provider's last card, once one of its accounts is connected)
+  asks for a name and signs in to the other account. Every account has its own card, favorite star, alerts, budget
+  and main metric. Gemini stays at one account: Antigravity CLI documents no separate sign-in folder.
+- **Names:** the provider in the usual style, the account's name in grey after it ("Claude Work"). A click renames
+  it. The first account has no name until the user gives it one. Names are unique per provider (upper and lower case
+  count as the same): "You already have a Claude account named Work." under the field, and the button stays off.
+- **How** a second account is read:
+  - Claude, Codex: the CLI's own sign-in in a folder Usaige makes for it (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`), so the
+    account in the terminal stays signed in. Usaige never reads what the CLI keeps there.
+  - Cursor: Cursor's login again, with its own Usaige key.
+  - Copilot, ElevenLabs and pay-as-you-go: another pasted key, with its own budget.
+- **Same account twice:** after the sign-in Usaige compares who it is (Claude: email and organization; Codex: email
+  and plan; Cursor: email; keys: the GitHub login, the xAI team or the key itself) and says "That is the same
+  account" instead of adding it. A failed or cancelled sign-in leaves nothing behind.
+- **Disconnect** on an added account asks first, then removes it altogether: the CLI's own sign-out for that folder and
+  the folder itself, or the key, plus its settings and card. A provider's first account works as before (the card
+  goes back to Connect, the CLI stays signed in); Usaige never signs that one out.
+- **Keys:** the first account's key is the provider id (`anthropic`), so settings from before accounts carry over;
+  added ones get `<provider>-<8 hex digits>`. The key names the account in settings, the secret store, alert marks
+  and its folder. The rules are the core's (`core/src/accounts.rs`).
+
+### 3.8 Main metric
+- **Automatic** (default): the primary meter of §3.1 everywhere, and the limit closest to full in the popover's lines.
+- A click on a limit in the card makes it the account's main metric; **Main ×** by the ring goes back to Automatic.
+  When the provider stops reporting the chosen limit, the account is on Automatic until it is back.
+- The main metric is in the ring, the folded card, the menu bar / tray icon, the popover's line and the small widget
+  (with the fullest other limit under it). The favorite in the popover lists every limit, the main one first.
+- **Another limit at 80 % or more** stays visible: a dot on the menu bar / tray icon (amber, red from 95 %), "Weekly
+  96%" on the folded card and in the popover's line, and a line in the icon's tooltip.
 
 ## 4. Architecture
 
@@ -205,10 +241,13 @@ Data model:
   login shell's `command -v claude`; started with PATH extended by those folders, in an empty temp folder.
 - HTTP (Cursor): ephemeral `URLSession`, no cookie storage, no cache, redirects refused, https only, 20 s timeout.
 - Secrets: generic-password Keychain items (service `app.usaige`, `AfterFirstUnlockThisDeviceOnly`): Usaige's
-  Cursor API key (account `cursor`) and the keys the user pasted (account = provider id: `copilot`, `openrouter`,
+  Cursor API keys and the keys the user pasted (account = the account key of §3.7: `cursor`, `copilot`, `openrouter`,
   `claude_api`, `openai_api`; Copilot's item also keeps the GitHub login).
-- Settings in UserDefaults: `alerts.enabled`, `alerts.sound95`, `alerts.<id>`, `budget.<id>` (cents),
-  `alerts.marks` / `alerts.times` (§3.5).
+- Settings in UserDefaults: `alerts.enabled`, `alerts.sound95`, `alerts.<key>`, `budget.<key>` (cents),
+  `alerts.marks` / `alerts.times` (§3.5), `accounts` (keys of added accounts), `name.<key>`, `metric.<key>` (§3.7, §3.8).
+- Sign-in folders of added Claude and Codex accounts: `~/Library/Application Support/Usaige/accounts/<key>` (`0700`).
+- **Debug builds are a separate app:** bundle id `app.usaige.debug`, "Usaige Debug", with their own settings, Keychain
+  items and data folder (`~/Library/Application Support/Usaige Debug`), so trying one leaves the installed app alone.
 - Running CLIs (`claude`, `codex`, `agy`): the same search (also `~/.antigravity/bin`), each in its own empty
   temp folder.
 - Provider logos: `Shared/Assets.xcassets`, template SVGs from Simple Icons (CC0; the GitHub Copilot mark is MIT in
@@ -272,12 +311,13 @@ Data model:
 - No widgets on Windows and Linux.
 - Files: `%LOCALAPPDATA%\app.usaige\` (Windows; the app itself installs to `%LOCALAPPDATA%\Usaige\`),
   `~/.config/usaige/` (Linux): `settings.json` (connected
-  providers, favorite, collapsed cards, Show in tray, alert switches, budgets in cents), `usage.json` (last usage,
+  providers, favorite, collapsed cards, Show in tray, alert switches, budgets in cents, names, main metrics; added
+  accounts in `accounts`, so that 1.0 still reads the rest), `accounts/<key>/` (sign-in folders, §3.7), `usage.json` (last usage,
   shown at the next launch), `alerts.json` (which alerts fired in each meter's window, §3.5) and
   `usaige.log` (Usaige's info, warning and error messages and panics, so a crash can be reported; Windows release
   builds have no console; started afresh past 256 KB). Owner-only on Linux (`0600` files in a `0700` folder).
 - Secrets: Usaige's Cursor key and the pasted keys in Windows Credential Manager or the Linux Secret Service
-  (GNOME Keyring, KWallet, KeePassXC), service `app.usaige`, account `cursor` or the provider id (`copilot`,
+  (GNOME Keyring, KWallet, KeePassXC), service `app.usaige`, account = the account key of §3.7 (`cursor`, `copilot`,
   `openrouter`, `claude_api`, `openai_api`). Linux without a Secret Service (common with tiling window managers):
   owner-only files `~/.config/usaige/<account>-key.json` instead, like an SSH key.
 - Alerts (§3.5): Linux through the freedesktop Notifications service (`notify-rust` over the same zbus; sound
@@ -311,6 +351,7 @@ Rules (hard requirements):
   check to GitHub (§3.6), which the user can switch off. Stored on the computer only: usage numbers, plan name and account
   email (`usage.json`), Usaige's own Cursor key and the keys the user pasted into Usaige (Keychain; on
   Windows/Linux see §4.4). A pasted key is sent only to its provider's API host.
+- Usaige signs a CLI out only in a folder it made for an added account (§3.7), never the user's own sign-in.
 - CLIs Usaige drives (Claude Code, Codex, Antigravity) are the user's own, unmodified, and keep their own
   sign-in. Usaige introduces itself as `usaige` where a protocol asks for a client name.
 
@@ -324,7 +365,7 @@ Rules (hard requirements):
   '{"disableAllHooks":true}' --setting-sources "" --strict-mcp-config --tools "" --disable-slash-commands
   --no-session-persistence`). Usaige sends two control requests — `initialize` (account email) and `get_usage` with
   `skip_behaviors` (plan limits) — reads the answers and stops the session (45 s limit).
-- **Disconnect:** Usaige stops reading. Claude Code stays signed in.
+- **Disconnect:** Usaige stops reading. Claude Code stays signed in. (Added accounts: §3.7.)
 - `get_usage` is marked experimental in Anthropic's Agent SDK; a changed shape becomes a `Parse` error.
 
 ### 5.2 Cursor — Cursor's SDK login, Usaige's own key
@@ -600,7 +641,8 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
     Windows/Linux tests and installers; the site, docs and install scripts → nothing on GitHub. The other jobs are
     skipped, which counts as passed for required checks. The website builds on Cloudflare (Workers Builds), whose
     build watch paths are `site/*` and `wrangler.jsonc`.
-  - Pull requests (`ci.yml`): macOS app build on `macos-26` (Xcode 26+ is needed for the `.icon` app icon);
+  - Pull requests (`ci.yml`): macOS app build on `macos-26-intel` (Xcode 26+ is needed for the `.icon` app icon; Intel
+    because GitHub is short of Apple silicon runners and cancels jobs that wait 15 minutes; the app is universal);
     Windows/Linux installers on `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`),
     uploaded as workflow artifacts named `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage` and `Usaige.exe` (single
     files, not zips). A newer push to the same pull request cancels the older run.
@@ -621,7 +663,9 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   or deleted, nothing is written (settings, usage file, widget data, alert marks). Switches and budgets work in
   memory. The demo starts with no alerts sent, so its sample meters (Claude 82 %, Codex 96 %, Copilot 88 %) send
   real notifications once: the way to try alerts without accounts. macOS Debug builds also have
-  `USAIGE_SNAPSHOT_DIR` (saves the window and popover as PNGs and quits) for previews.
+  `USAIGE_SNAPSHOT_DIR` (saves the window, popover, menu bar icon and account sheets as PNGs and quits) for previews, and
+  `USAIGE_SNAPSHOT_METRIC=anthropic=weekly` to draw them with a main metric chosen. The demo has two Claude and two
+  OpenAI API accounts.
 - Cheapest real checks for M3: an OpenRouter free key and Antigravity CLI with a free Google account (both done,
   December 2026); Codex with a free ChatGPT account (done); Copilot Free has no numeric allowance (credits
   only).

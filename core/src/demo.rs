@@ -14,6 +14,27 @@ pub fn demo_snapshots() -> Vec<UsageSnapshot> {
     demo_at(now_unix())
 }
 
+/// The demo's second account of a provider (Claude Work, OpenAI API Client): the same meters with other numbers.
+#[uniffi::export]
+pub fn demo_second_account(provider: String) -> Option<UsageSnapshot> {
+    let mut s = demo_snapshots()
+        .into_iter()
+        .find(|s| s.provider == provider)?;
+    if provider == "anthropic" {
+        s.plan = Some("Pro".into());
+        s.account = Some("you@work.example".into());
+    }
+    for m in &mut s.meters {
+        // Spend: four times as much. Plan limits: the other end of the scale, 82 % → 18 %.
+        m.used = m.used.map(|u| u * 4.0);
+        m.used_percent = match (m.used, m.limit) {
+            (Some(used), Some(limit)) if limit > 0.0 => Some(used / limit * 100.0),
+            _ => m.used_percent.map(|p| (100.0 - p).abs()),
+        };
+    }
+    Some(s)
+}
+
 pub(crate) fn demo_at(now: i64) -> Vec<UsageSnapshot> {
     let iso = crate::timeutil::format_rfc3339;
     let mut out = Vec::new();
@@ -199,5 +220,16 @@ mod tests {
         let claude_api = &all[7].meters[0];
         assert!((claude_api.used.unwrap() - 4218.0).abs() < 1e-6);
         assert!((claude_api.used_percent.unwrap() - 42.18).abs() < 1e-6);
+    }
+
+    #[test]
+    fn second_account_has_the_same_meters() {
+        let first = &demo_snapshots()[0];
+        let second = demo_second_account("anthropic".into()).unwrap();
+        assert_eq!(second.provider, "anthropic");
+        assert_ne!(second.account, first.account);
+        assert_eq!(second.meters[0].id, first.meters[0].id);
+        assert_eq!(second.meters[0].used_percent, Some(18.0));
+        assert!(demo_second_account("nope".into()).is_none());
     }
 }

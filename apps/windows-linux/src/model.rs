@@ -1,6 +1,7 @@
 //! What the window and the tray show, and how numbers are written.
 
 use serde::{Deserialize, Serialize};
+use usaige_core::accounts::new_account_key;
 use usaige_core::{MeterUnit, UsageSnapshot};
 
 /// Providers Usaige knows. The serialized name is the core's provider id.
@@ -110,6 +111,71 @@ impl ProviderId {
     }
 }
 
+/// One account of a provider (core `accounts`). The first account's key is the provider id, so everything saved
+/// before there were several accounts still belongs to it; added ones have a key like `anthropic-3f9a1c2b`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(into = "String", try_from = "String")]
+pub struct AccountId {
+    pub provider: ProviderId,
+    added: Option<u32>,
+}
+
+impl AccountId {
+    /// The provider's first account.
+    pub const fn first(provider: ProviderId) -> Self {
+        AccountId {
+            provider,
+            added: None,
+        }
+    }
+
+    /// An account the user adds next to the first one. `random`: a fresh random number.
+    pub const fn added(provider: ProviderId, random: u32) -> Self {
+        AccountId {
+            provider,
+            added: Some(random),
+        }
+    }
+
+    pub fn is_added(self) -> bool {
+        self.added.is_some()
+    }
+
+    /// Names the account in settings, the secret store, alert marks and its sign-in folder.
+    pub fn key(self) -> String {
+        let provider = self.provider.as_str().to_string();
+        match self.added {
+            Some(random) => new_account_key(provider, random),
+            None => provider,
+        }
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        let id = match key.split_once('-') {
+            None => Self::first(ProviderId::from_core(key)?),
+            Some((provider, random)) => Self::added(
+                ProviderId::from_core(provider)?,
+                u32::from_str_radix(random, 16).ok()?,
+            ),
+        };
+        // Exactly the form `key` writes: it also names a folder.
+        (id.key() == key).then_some(id)
+    }
+}
+
+impl From<AccountId> for String {
+    fn from(id: AccountId) -> String {
+        id.key()
+    }
+}
+
+impl TryFrom<String> for AccountId {
+    type Error = String;
+    fn try_from(key: String) -> Result<Self, String> {
+        AccountId::parse(&key).ok_or_else(|| "unknown account".into())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Unit {
@@ -143,7 +209,7 @@ impl StoredMeter {
     }
 }
 
-/// What the app last knew about one provider.
+/// What the app last knew about one account.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StoredUsage {
@@ -155,23 +221,31 @@ pub struct StoredUsage {
     pub fetched_at: Option<i64>,
     /// Last refresh error.
     pub error: Option<String>,
+    /// Added accounts only; `None` is the provider's first account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<AccountId>,
 }
 
 impl StoredUsage {
-    pub fn empty(provider: ProviderId) -> Self {
+    pub fn id(&self) -> AccountId {
+        self.account_id.unwrap_or(AccountId::first(self.provider))
+    }
+
+    pub fn empty(id: AccountId) -> Self {
         StoredUsage {
-            provider,
+            provider: id.provider,
             plan: None,
             account: None,
             meters: Vec::new(),
             fetched_at: None,
             error: None,
+            account_id: id.is_added().then_some(id),
         }
     }
 
-    /// The meter that matters most: Claude's 5-hour session, Cursor's included usage, spend this month (the core
+    /// Automatic, the meter that matters most: Claude's 5-hour session, Cursor's included usage, spend this month (the core
     /// lists it first).
-    pub fn primary_meter(&self) -> Option<&StoredMeter> {
+    pub fn automatic_meter(&self) -> Option<&StoredMeter> {
         if self.provider.is_pay_as_you_go() {
             return self.meters.first();
         }
@@ -181,9 +255,9 @@ impl StoredUsage {
             .or(self.meters.first())
     }
 
-    pub fn from_snapshot(s: UsageSnapshot, fallback: ProviderId) -> Self {
+    pub fn from_snapshot(s: UsageSnapshot, id: AccountId) -> Self {
         StoredUsage {
-            provider: ProviderId::from_core(&s.provider).unwrap_or(fallback),
+            provider: id.provider,
             plan: s.plan,
             account: s.account,
             meters: s
@@ -207,16 +281,32 @@ impl StoredUsage {
                 .collect(),
             fetched_at: Some(s.fetched_at),
             error: None,
+            account_id: id.is_added().then_some(id),
         }
     }
 }
 
-/// One provider card.
+/// One account's card.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderState {
-    pub id: ProviderId,
+    pub id: AccountId,
+    pub provider: ProviderId,
+    /// The provider's name.
     pub name: &'static str,
+    /// The user's name for the account ("Work").
+    pub account_name: Option<String>,
+    /// "Claude", or "Claude Work".
+    pub title: String,
+    /// Added in Usaige next to the provider's first account.
+    pub added: bool,
+    /// The provider can have several accounts, so this one can be named.
+    pub can_name: bool,
+    /// "Add account" sits on this card (the provider's last one).
+    pub offers_another: bool,
+    /// The id of the meter the user chose as the main one; `None` is Automatic, also while the provider doesn't
+    /// report the chosen one.
+    pub metric: Option<String>,
     pub connected: bool,
     /// Waiting for the user to finish signing in in the browser.
     pub signing_in: bool,
@@ -232,10 +322,42 @@ pub struct ProviderState {
     pub has_budget: bool,
     /// The user's monthly budget in cents.
     pub budget: Option<f64>,
-    /// This provider's own alerts switch.
+    /// This account's own alerts switch.
     pub alerts: bool,
     /// The highest alert sent in the current window: level (80 or 95) and when (unix seconds).
     pub last_alert: Option<LastAlert>,
+}
+
+impl ProviderState {
+    fn chosen_meter(&self) -> Option<&StoredMeter> {
+        let id = self.metric.as_ref()?;
+        self.usage.as_ref()?.meters.iter().find(|m| m.id == *id)
+    }
+
+    /// The main metric: tray icon and ring.
+    pub fn primary_meter(&self) -> Option<&StoredMeter> {
+        self.chosen_meter()
+            .or_else(|| self.usage.as_ref()?.automatic_meter())
+    }
+
+    /// With a chosen meter: the fullest of the others, once it reaches the first alert level (80 %).
+    pub fn near_limit(&self) -> Option<&StoredMeter> {
+        let chosen = self.chosen_meter()?;
+        self.usage
+            .as_ref()?
+            .meters
+            .iter()
+            .filter(|m| m.id != chosen.id && m.used_percent.is_some_and(|p| p >= 80.0))
+            .max_by(|a, b| a.used_percent.partial_cmp(&b.used_percent).unwrap())
+    }
+
+    /// Every meter, the chosen one first.
+    #[cfg_attr(windows, allow(dead_code))] // the GNOME tray menu only
+    pub fn ordered_meters(&self) -> Vec<&StoredMeter> {
+        let mut list: Vec<&StoredMeter> = self.usage.iter().flat_map(|u| &u.meters).collect();
+        list.sort_by_key(|m| self.metric.as_ref() != Some(&m.id));
+        list
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -270,8 +392,8 @@ pub struct View {
     pub alert_sound: bool,
     /// Started with `--demo`: sample data, nothing fetched or saved.
     pub demo: bool,
-    /// The provider the window should scroll to (popover row clicked), once.
-    pub focus: Option<ProviderId>,
+    /// The account the window should scroll to (popover row clicked), once.
+    pub focus: Option<AccountId>,
     pub version: &'static str,
     pub platform: &'static str,
 }
@@ -419,6 +541,95 @@ mod tests {
         assert_eq!(countdown(30, 0), "1m");
         assert_eq!(countdown(4 * 3600 + 12 * 60, 0), "4h 12m");
         assert_eq!(countdown(2 * 86_400 + 5 * 3600 + 59, 0), "2d 5h");
+    }
+
+    #[test]
+    fn account_keys() {
+        let first = AccountId::first(ProviderId::OpenaiApi);
+        assert_eq!(first.key(), "openai_api");
+        let added = AccountId::added(ProviderId::Anthropic, 0x3f9a);
+        assert_eq!(added.key(), "anthropic-00003f9a");
+        for id in [first, added] {
+            assert_eq!(AccountId::parse(&id.key()), Some(id));
+        }
+        for bad in [
+            "",
+            "nope",
+            "anthropic-",
+            "anthropic-3f9a",
+            "anthropic-00003F9A",
+            "anthropic-+0003f9a",
+            "anthropic-../../x",
+        ] {
+            assert_eq!(AccountId::parse(bad), None, "{bad}");
+        }
+        assert_eq!(
+            serde_json::to_string(&added).unwrap(),
+            r#""anthropic-00003f9a""#
+        );
+    }
+
+    fn meter(id: &str, percent: f64) -> StoredMeter {
+        StoredMeter {
+            id: id.into(),
+            label: id.into(),
+            used_percent: Some(percent),
+            used: None,
+            limit: None,
+            unit: Unit::Percent,
+            resets_at: None,
+            window_seconds: None,
+        }
+    }
+
+    #[test]
+    fn main_metric() {
+        let id = AccountId::first(ProviderId::Anthropic);
+        let mut usage = StoredUsage::empty(id);
+        usage.meters = vec![
+            meter("session", 27.0),
+            meter("weekly", 96.0),
+            meter("x", 85.0),
+        ];
+        let mut p = ProviderState {
+            id,
+            provider: id.provider,
+            name: "Claude",
+            account_name: None,
+            title: "Claude".into(),
+            added: false,
+            can_name: true,
+            offers_another: true,
+            metric: None,
+            connected: true,
+            signing_in: false,
+            busy: false,
+            usage: Some(usage),
+            error: None,
+            favorite: true,
+            collapsed: false,
+            pay_as_you_go: false,
+            uses_key: false,
+            has_budget: false,
+            budget: None,
+            alerts: true,
+            last_alert: None,
+        };
+        let ids = |p: &ProviderState| -> Vec<String> {
+            p.ordered_meters().iter().map(|m| m.id.clone()).collect()
+        };
+        // Automatic: the first limit, and no second warning (the popover shows the fullest one itself).
+        assert_eq!(p.primary_meter().unwrap().id, "session");
+        assert!(p.near_limit().is_none());
+        assert_eq!(ids(&p), ["session", "weekly", "x"]);
+        p.metric = Some("x".into());
+        assert_eq!(p.primary_meter().unwrap().id, "x");
+        assert_eq!(p.near_limit().unwrap().id, "weekly");
+        assert_eq!(ids(&p), ["x", "session", "weekly"]);
+        // A meter the provider no longer reports: back to Automatic.
+        p.metric = Some("gone".into());
+        assert_eq!(p.primary_meter().unwrap().id, "session");
+        assert!(p.near_limit().is_none());
     }
 
     #[test]

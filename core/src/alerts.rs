@@ -15,7 +15,7 @@ use crate::model::{MeterUnit, UsageMeter, UsageSnapshot};
 /// What has fired for one meter in its current window.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct AlertMark {
-    /// `<provider>/<meter id>`.
+    /// `<account key>/<meter id>` (the first account's key is the provider id, see [`crate::accounts`]).
     pub key: String,
     /// 0, 80 or 95.
     pub level: u8,
@@ -26,7 +26,8 @@ pub struct AlertMark {
 /// A notification to show.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct UsageAlert {
-    pub provider: String,
+    /// The account key the alert is for.
+    pub account: String,
     pub meter_id: String,
     /// 80 or 95.
     pub level: u8,
@@ -41,14 +42,16 @@ pub struct UsageAlert {
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct AlertCheck {
     pub alerts: Vec<UsageAlert>,
-    /// All marks to keep: `marks` from the call with this provider's entries updated.
+    /// All marks to keep: `marks` from the call with this account's entries updated.
     pub marks: Vec<AlertMark>,
 }
 
-/// Compares a fresh snapshot with what already fired. `provider_name`: the name shown to the user.
+/// Compares a fresh snapshot with what already fired. `account`: the account's key; `name`: what the user sees
+/// ("Claude", "Claude Work").
 #[uniffi::export]
 pub fn check_alerts(
-    provider_name: String,
+    account: String,
+    name: String,
     snapshot: UsageSnapshot,
     marks: Vec<AlertMark>,
     sound_at_95: bool,
@@ -60,7 +63,7 @@ pub fn check_alerts(
         let Some(percent) = meter.used_percent else {
             continue;
         };
-        let key = format!("{}/{}", snapshot.provider, meter.id);
+        let key = format!("{account}/{}", meter.id);
         let index = match marks.iter().position(|m| m.key == key) {
             Some(i) => i,
             None => {
@@ -92,14 +95,7 @@ pub fn check_alerts(
         };
         if target > mark.level {
             mark.level = target;
-            alerts.push(alert(
-                &provider_name,
-                &snapshot.provider,
-                meter,
-                target,
-                sound_at_95,
-                now,
-            ));
+            alerts.push(alert(&name, &account, meter, target, sound_at_95, now));
         }
     }
     AlertCheck { alerts, marks }
@@ -107,7 +103,7 @@ pub fn check_alerts(
 
 fn alert(
     name: &str,
-    provider: &str,
+    account: &str,
     meter: &UsageMeter,
     level: u8,
     sound_at_95: bool,
@@ -132,7 +128,7 @@ fn alert(
         body.push_str(&format!("Resets in {}.", countdown(reset - now)));
     }
     UsageAlert {
-        provider: provider.into(),
+        account: account.into(),
         meter_id: meter.id.clone(),
         level,
         title,
@@ -193,7 +189,7 @@ mod tests {
     }
 
     fn run(s: UsageSnapshot, marks: Vec<AlertMark>, now: i64) -> AlertCheck {
-        check_alerts("Claude".into(), s, marks, true, now)
+        check_alerts(s.provider.clone(), "Claude".into(), s, marks, true, now)
     }
 
     #[test]
@@ -282,6 +278,7 @@ mod tests {
     fn spend_needs_a_budget() {
         let mut m = crate::spend::month_meter("month", "This month", 9_600.0, None, NOW);
         let c = check_alerts(
+            "claude_api".into(),
             "Claude API".into(),
             snap("claude_api", vec![m.clone()]),
             vec![],
@@ -291,6 +288,7 @@ mod tests {
         assert!(c.alerts.is_empty());
         m = crate::spend::month_meter("month", "This month", 9_510.0, Some(10_000.0), NOW);
         let c = check_alerts(
+            "claude_api".into(),
             "Claude API".into(),
             snap("claude_api", vec![m]),
             vec![],
@@ -312,5 +310,28 @@ mod tests {
         let c = run(snap("anthropic", vec![m(70.0)]), c.marks, NOW);
         let c = run(snap("anthropic", vec![m(81.0)]), c.marks, NOW);
         assert_eq!(c.alerts.len(), 1);
+    }
+
+    #[test]
+    fn accounts_of_one_provider_alert_separately() {
+        let s = || {
+            snap(
+                "anthropic",
+                vec![pct("weekly", "Weekly", 96.0, Some(NOW + 3600))],
+            )
+        };
+        let first = run(s(), vec![], NOW);
+        let second = check_alerts(
+            "anthropic-3f9a1c2b".into(),
+            "Claude Work".into(),
+            s(),
+            first.marks,
+            true,
+            NOW,
+        );
+        assert_eq!(second.alerts[0].title, "Claude Work · Weekly at 95%");
+        assert_eq!(second.alerts[0].account, "anthropic-3f9a1c2b");
+        let keys: Vec<&str> = second.marks.iter().map(|m| m.key.as_str()).collect();
+        assert_eq!(keys, ["anthropic/weekly", "anthropic-3f9a1c2b/weekly"]);
     }
 }

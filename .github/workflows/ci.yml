@@ -63,7 +63,11 @@ jobs:
     needs: [changes, checks]
     # Runs after the checks pass (or are skipped); never after one failed.
     if: ${{ !cancelled() && !failure() && needs.changes.outputs.macos == 'true' }}
-    runs-on: macos-26
+    # Intel, not macos-26 (Apple silicon): GitHub is short of Apple silicon Macs and cancels a job that gets none within
+    # 15 minutes (actions/runner-images#15291). The build is universal, so either kind of Mac makes the same app.
+    # Temporary: once the shortage is over, or when GitHub retires its Intel Macs, set macos-26 (or newer) here and in
+    # release.yml. Nothing else depends on the kind of Mac.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,7 +76,7 @@ jobs:
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: brew install xcodegen
+      - run: ./apps/macos/scripts/install-xcodegen.sh
       - run: ./apps/macos/scripts/build-core.sh
       - name: Build app
         working-directory: apps/macos

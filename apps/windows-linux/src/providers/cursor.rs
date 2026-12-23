@@ -13,10 +13,9 @@ use usaige_core::cursor::*;
 use usaige_core::UsageSnapshot;
 
 use super::ProviderError;
-use crate::model::now_unix;
+use crate::model::{now_unix, AccountId};
 use crate::support::{http, secrets};
 
-const ACCOUNT: &str = "cursor";
 /// Cursor's SDK default.
 const KEY_LIFETIME_SECONDS: i64 = 90 * 86_400;
 
@@ -29,11 +28,11 @@ struct StoredKey {
     email: Option<String>,
 }
 
-pub async fn has_key() -> bool {
-    secrets::exists(ACCOUNT).await
+pub async fn has_key(id: AccountId) -> bool {
+    secrets::exists(id.key()).await
 }
 
-pub async fn sign_in(app: &AppHandle) -> Result<(), ProviderError> {
+pub async fn sign_in(id: AccountId, app: &AppHandle) -> Result<(), ProviderError> {
     let pkce = Pkce::new();
     let uuid = uuid_v4();
     let url = cursor_login_url(uuid.clone(), pkce.challenge.clone())?;
@@ -71,13 +70,13 @@ pub async fn sign_in(app: &AppHandle) -> Result<(), ProviderError> {
         expires_at,
         email: cursor_parse_me(me.status, me.body),
     };
-    secrets::save(&key, ACCOUNT)
+    secrets::save(&key, id.key())
         .await
         .map_err(ProviderError::new)
 }
 
-pub async fn fetch() -> Result<UsageSnapshot, ProviderError> {
-    let Some(key) = secrets::load::<StoredKey>(ACCOUNT).await else {
+pub async fn fetch(id: AccountId) -> Result<UsageSnapshot, ProviderError> {
+    let Some(key) = secrets::load::<StoredKey>(id.key()).await else {
         return Err(ProviderError::signed_out(
             "Cursor isn't connected. Click Connect.",
         ));
@@ -93,8 +92,14 @@ pub async fn fetch() -> Result<UsageSnapshot, ProviderError> {
 }
 
 /// Forgets the key locally. It stays listed in the Cursor dashboard until it expires or is deleted there.
-pub async fn sign_out() {
-    secrets::delete(ACCOUNT).await;
+pub async fn sign_out(id: AccountId) {
+    secrets::delete(id.key()).await;
+}
+
+/// Who is signed in, to notice the same account being added twice.
+pub async fn identity(id: AccountId) -> Option<String> {
+    let key = secrets::load::<StoredKey>(id.key()).await?;
+    key.email.map(|e| e.to_lowercase())
 }
 
 /// PKCE (RFC 7636) verifier and S256 challenge, new for every sign-in.

@@ -27,12 +27,12 @@ struct ProvidersView: View {
             ScrollViewReader { scroller in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
-                        ForEach(model.states.filter { !$0.id.isPayAsYouGo }) { ProviderCard(state: $0).id($0.id) }
+                        ForEach(model.states.filter { !$0.provider.isPayAsYouGo }) { ProviderCard(state: $0).id($0.id) }
                         Text("Pay-as-you-go")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.secondary)
                             .padding(.top, 8)
-                        ForEach(model.states.filter { $0.id.isPayAsYouGo }) { ProviderCard(state: $0).id($0.id) }
+                        ForEach(model.states.filter { $0.provider.isPayAsYouGo }) { ProviderCard(state: $0).id($0.id) }
                     }
                     .padding([.horizontal, .bottom], 20)
                     .padding(.top, 4)
@@ -196,28 +196,36 @@ extension AttributedString {
 private struct ProviderCard: View {
     @EnvironmentObject private var model: AppModel
     var state: AppModel.ProviderState
-    /// Collapsed cards hide their meters (errors stay visible). Remembered per provider.
+    /// Collapsed cards hide their meters (errors stay visible). Remembered per account.
     @AppStorage private var collapsed: Bool
     @State private var keySheet = false
     @State private var budgetSheet = false
+    @State private var addSheet = false
+    @State private var renameSheet = false
+    @State private var removeSheet = false
+    @State private var hoveredMeter: String?
 
     init(state: AppModel.ProviderState) {
         self.state = state
-        _collapsed = AppStorage(wrappedValue: false, "collapsed.\(state.id.rawValue)")
+        _collapsed = AppStorage(wrappedValue: false, "collapsed.\(state.id.key)")
     }
 
-    private var brand: Color { state.id.brandColor }
+    private var brand: Color { state.provider.brandColor }
     private var hasMeters: Bool { state.connected && state.usage?.primaryMeter != nil }
+    /// Folded with a second limit named: the header drops the plan and the word "Alerts" to keep the name readable.
+    private var isTight: Bool { collapsed && state.usage?.nearLimit != nil }
+    /// A named pay-as-you-go account needs the room more than its kind of key ("Admin key").
+    private var showsPlan: Bool { !isTight && !(state.name != nil && state.provider.isPayAsYouGo) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                ProviderIcon(provider: state.id, size: 20)
+            HStack(spacing: isTight ? 6 : 10) {
+                ProviderIcon(provider: state.provider, size: 20)
                     .foregroundStyle(brand)
                     .frame(width: 36, height: 36)
                     .background(brand.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                Text(state.id.displayName).font(.headline).lineLimit(1).fixedSize()
-                if state.connected, let plan = state.usage?.plan {
+                accountTitle
+                if state.connected, showsPlan, let plan = state.usage?.plan {
                     Text(plan)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(brand)
@@ -238,8 +246,17 @@ private struct ProviderCard: View {
                                    : "Make favorite: show it in the menu bar, the small widget and in full in the popover.")
                 }
                 Spacer()
+                if collapsed, let near = state.usage?.nearLimit {
+                    // Short of room: "Session", not "Session (5h)".
+                    let label = near.label.components(separatedBy: " (")[0]
+                    Text("\(label) \(UsageFormat.value(of: near, provider: state.provider))")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Color.usage(near.usedPercent, tint: brand))
+                        .lineLimit(1)
+                        .fixedSize()
+                }
                 if collapsed, hasMeters, let meter = state.usage?.primaryMeter {
-                    Text(UsageFormat.value(of: meter, provider: state.id))
+                    Text(UsageFormat.value(of: meter, provider: state.provider))
                         .font(.callout.weight(.semibold).monospacedDigit())
                         .foregroundStyle(meter.usedPercent == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(Color.usage(meter.usedPercent, tint: brand)))
                         .lineLimit(1).fixedSize()
@@ -248,15 +265,19 @@ private struct ProviderCard: View {
                 if state.connected {
                     Toggle(isOn: Binding(get: { model.providerAlerts[state.id] != false },
                                          set: { model.setProviderAlerts(state.id, $0) })) {
-                        Label("Alerts", systemImage: "bell").font(.caption).foregroundStyle(.secondary).fixedSize()
+                        Group {
+                            if isTight { Image(systemName: "bell") } else { Label("Alerts", systemImage: "bell") }
+                        }
+                        .font(.caption).foregroundStyle(.secondary).fixedSize()
+                        .accessibilityLabel("Alerts")
                     }
                     .toggleStyle(.switch)
                     .controlSize(.mini)
                     .disabled(!model.alertsEnabled)
-                    .help(model.alertsEnabled ? "Alerts for \(state.id.displayName) at 80% and 95%."
+                    .help(model.alertsEnabled ? "Alerts for \(state.title) at 80% and 95%."
                                               : "Usage alerts are off for all providers.")
                 }
-                actions
+                actions.fixedSize()
                 if hasMeters {
                     Button {
                         withAnimation(.snappy(duration: 0.2)) { collapsed.toggle() }
@@ -269,7 +290,7 @@ private struct ProviderCard: View {
                     }
                     .buttonStyle(.borderless)
                     .help(collapsed ? "Show usage details" : "Hide usage details")
-                    .accessibilityLabel(collapsed ? "Expand \(state.id.displayName)" : "Collapse \(state.id.displayName)")
+                    .accessibilityLabel(collapsed ? "Expand \(state.title)" : "Collapse \(state.title)")
                 }
             }
 
@@ -285,12 +306,12 @@ private struct ProviderCard: View {
             if !collapsed, state.connected, let usage = state.usage, let primary = usage.primaryMeter {
                 Divider()
                 HStack(alignment: .center, spacing: 20) {
-                    PrimaryMeterView(usage: usage, ringSize: 72)
+                    PrimaryMeterView(usage: usage, ringSize: 72, clearChoice: { model.setMainMeter(state.id, nil) })
                         .frame(minWidth: 190, alignment: .leading)
                     let others = usage.meters.filter { $0.id != primary.id }
                     if !others.isEmpty {
                         VStack(spacing: 10) {
-                            ForEach(others) { MeterRow(meter: $0, provider: state.id, tint: brand) }
+                            ForEach(others) { choosable($0) }
                         }
                     }
                 }
@@ -303,12 +324,23 @@ private struct ProviderCard: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.usageAmber.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
                 }
-                if state.id.hasBudget {
+                if state.provider.hasBudget {
                     HStack {
                         Text(budgetLine).font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button("Edit budget") { budgetSheet = true }.controlSize(.small)
+                        addAccountButton
                     }
+                } else if model.offersAnotherAccount(state.id) {
+                    HStack {
+                        Spacer()
+                        addAccountButton
+                    }
+                }
+            } else if !hasMeters, model.offersAnotherAccount(state.id) {
+                HStack {
+                    Spacer()
+                    addAccountButton
                 }
             }
         }
@@ -317,6 +349,49 @@ private struct ProviderCard: View {
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.separator))
         .sheet(isPresented: $keySheet) { KeySheet(id: state.id) }
         .sheet(isPresented: $budgetSheet) { BudgetSheet(id: state.id) }
+        .sheet(isPresented: $addSheet) { AddAccountSheet(provider: state.provider) }
+        .sheet(isPresented: $renameSheet) { RenameSheet(id: state.id, name: state.name ?? "") }
+        .sheet(isPresented: $removeSheet) { RemoveAccountSheet(state: state) }
+    }
+
+    /// The provider and, in grey, the account's name; a click renames it.
+    @ViewBuilder private var accountTitle: some View {
+        let title = AccountTitle(provider: state.provider, name: state.name).font(.headline).lineLimit(1)
+        if providerAllowsAccounts(provider: state.provider.rawValue), state.connected || state.id.isAdded {
+            Button { renameSheet = true } label: { title.truncationMode(.tail) }
+                .buttonStyle(.plain)
+                .help(state.name == nil ? "Name this account" : "Rename this account")
+                .layoutPriority(1)
+        } else {
+            title.fixedSize()
+        }
+    }
+
+    @ViewBuilder private var addAccountButton: some View {
+        if model.offersAnotherAccount(state.id) {
+            Button("Add account") { addSheet = true }
+                .controlSize(.small)
+                .help("Add another \(state.provider.displayName) account.")
+        }
+    }
+
+    /// A limit under the ring: a click makes it the main metric.
+    private func choosable(_ meter: StoredMeter) -> some View {
+        Button { model.setMainMeter(state.id, meter.id) } label: {
+            MeterRow(meter: meter, provider: state.provider, tint: brand)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(.quaternary.opacity(hoveredMeter == meter.id ? 0.6 : 0), in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -8)
+        .padding(.vertical, -5)
+        .onHover { inside in
+            if inside { hoveredMeter = meter.id } else if hoveredMeter == meter.id { hoveredMeter = nil }
+        }
+        .help("Make \(meter.label) the main metric.")
+        .accessibilityHint("Makes it the main metric")
     }
 
     /// "80% alert sent at 10:42. Next alert at 95%."
@@ -327,12 +402,12 @@ private struct ProviderCard: View {
     }
 
     private var budgetLine: String {
-        let lag = state.id == .copilot ? "" : " Data runs a few minutes behind."
-        if state.usage?.primaryMeter?.limit == nil {
-            return state.id == .copilot ? "Set your plan's monthly AI credits to see the share used and get alerts."
+        let lag = state.provider == .copilot ? "" : " Data runs a few minutes behind."
+        if state.usage?.automaticMeter?.limit == nil {
+            return state.provider == .copilot ? "Set your plan's monthly AI credits to see the share used and get alerts."
                                         : "No budget: dollars spent only, no alerts.\(lag)"
         }
-        return state.id == .copilot ? "Allowance is yours, set in Usaige. 1 AI credit = 1¢."
+        return state.provider == .copilot ? "Allowance is yours, set in Usaige. 1 AI credit = 1¢."
                                     : "Budget is yours, set in Usaige.\(lag)"
     }
 
@@ -340,28 +415,32 @@ private struct ProviderCard: View {
         if state.signingIn {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text(state.id == .gemini ? "Checking…" : "Finish in your browser…").font(.callout).foregroundStyle(.secondary)
+                Text(state.provider == .gemini ? "Checking…" : "Finish in your browser…").font(.callout).foregroundStyle(.secondary)
                 Button("Cancel") { model.cancelSignIn(state.id) }
             }
         } else if state.connected {
             HStack(spacing: 8) {
                 if state.busy { ProgressView().controlSize(.small) }
-                Button("Disconnect") { model.disconnect(state.id) }
+                Button("Disconnect") { if state.id.isAdded { removeSheet = true } else { model.disconnect(state.id) } }
                     .buttonStyle(.borderedProminent)
                     .tint(.red)
-                    .help(state.id.disconnectHelp)
+                    .help(state.provider.disconnectHelp)
             }
         } else {
-            Button("Connect") {
-                if state.id.usesPastedKey { keySheet = true } else { model.connect(state.id) }
+            HStack(spacing: 8) {
+                // An added account the provider signed out: sign in again, or take the card away.
+                if state.id.isAdded { Button("Remove") { removeSheet = true } }
+                Button("Connect") {
+                    if state.provider.usesPastedKey { keySheet = true } else { model.connect(state.id) }
+                }
+                .help(state.provider.connectHelp)
             }
-            .help(state.id.connectHelp)
         }
     }
 }
 
 /// What a pasted-key provider asks for.
-private struct KeyCopy {
+struct KeyCopy {
     var title: String
     var intro: String
     var field: String
@@ -410,33 +489,33 @@ private struct KeyCopy {
 private struct KeySheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    var id: ProviderID
+    var id: AccountID
     @State private var key = ""
     @State private var budget = ""
     @State private var error: String?
     @State private var working = false
 
     var body: some View {
-        let copy = KeyCopy.of(id)
+        let copy = KeyCopy.of(id.provider)
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 10) {
-                ProviderIcon(provider: id, size: 20)
-                    .foregroundStyle(id.brandColor)
+                ProviderIcon(provider: id.provider, size: 20)
+                    .foregroundStyle(id.provider.brandColor)
                     .frame(width: 36, height: 36)
-                    .background(id.brandColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                    .background(id.provider.brandColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                 Text(copy.title).font(.title3.weight(.semibold))
             }
             Text(copy.intro).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 6) {
                 Text(copy.field).fontWeight(.semibold)
                 SecureField(copy.placeholder, text: $key).textFieldStyle(.roundedBorder)
-                Text("Kept in your Keychain on this Mac and sent only to \(id.host).").font(.caption).foregroundStyle(.secondary)
+                Text("Kept in your Keychain on this Mac and sent only to \(id.provider.host).").font(.caption).foregroundStyle(.secondary)
             }
             if let title = copy.budgetTitle {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 4) {
                         Text(title).fontWeight(.semibold)
-                        if id != .copilot { Text("(optional)").foregroundStyle(.secondary) }
+                        if id.provider != .copilot { Text("(optional)").foregroundStyle(.secondary) }
                     }
                     HStack(spacing: 6) {
                         Text("$").foregroundStyle(.secondary)
@@ -486,11 +565,11 @@ private struct KeySheet: View {
 private struct BudgetSheet: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
-    var id: ProviderID
+    var id: AccountID
     @State private var budget = ""
 
     var body: some View {
-        let copy = KeyCopy.of(id)
+        let copy = KeyCopy.of(id.provider)
         VStack(alignment: .leading, spacing: 14) {
             Text(copy.budgetTitle ?? "Monthly budget").font(.title3.weight(.semibold))
             HStack(spacing: 6) {
@@ -515,7 +594,7 @@ private struct BudgetSheet: View {
     }
 }
 
-private extension ProviderID {
+extension ProviderID {
     /// Where a pasted key is sent (shown under the key field).
     var host: String {
         switch self {

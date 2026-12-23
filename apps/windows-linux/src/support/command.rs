@@ -9,6 +9,7 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio::time::{sleep, sleep_until, Instant};
+use usaige_core::accounts::EnvVar;
 
 pub struct Output {
     pub exit_code: i32,
@@ -36,6 +37,8 @@ pub struct Run<'a> {
     /// Written to stdin, which then stays open until the program is done (some programs stop when stdin closes).
     pub input: Option<&'a str>,
     pub working_dir: Option<&'a Path>,
+    /// Set on top of Usaige's own environment.
+    pub env: &'a [EnvVar],
     pub timeout: Duration,
     /// When this turns true for the output so far, the program is stopped and the output returned as a success.
     pub is_done: Option<fn(&str) -> bool>,
@@ -50,6 +53,7 @@ impl Run<'_> {
         let mut cmd = Command::new(self.program);
         cmd.args(self.args)
             .env("PATH", child_path(self.program))
+            .envs(self.env.iter().map(|v| (&v.name, &v.value)))
             .stdin(if self.input.is_some() {
                 Stdio::piped()
             } else {
@@ -186,6 +190,7 @@ mod tests {
             args: &args,
             input: None,
             working_dir: None,
+            env: &[],
             timeout: Duration::from_secs(5),
             is_done: None,
             include_errors: false,
@@ -205,6 +210,7 @@ mod tests {
             args: &[],
             input: Some("first\nDONE\n"),
             working_dir: None,
+            env: &[],
             timeout: Duration::from_secs(5),
             is_done: Some(|s| s.contains("DONE")),
             include_errors: false,
@@ -223,6 +229,7 @@ mod tests {
             args: &args,
             input: None,
             working_dir: None,
+            env: &[],
             timeout: Duration::from_secs(5),
             is_done: None,
             include_errors: true,
@@ -239,6 +246,30 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn adds_to_the_environment() {
+        let args = sh("echo \"$USAIGE_TEST in $HOME\"");
+        let env = [EnvVar {
+            name: "USAIGE_TEST".into(),
+            value: "a folder".into(),
+        }];
+        let out = Run {
+            program: Path::new("/bin/sh"),
+            args: &args,
+            input: None,
+            working_dir: None,
+            env: &env,
+            timeout: Duration::from_secs(5),
+            is_done: None,
+            include_errors: false,
+        }
+        .output()
+        .await
+        .unwrap();
+        let home = std::env::var("HOME").unwrap_or_default();
+        assert_eq!(out.stdout.trim(), format!("a folder in {home}").trim());
+    }
+
+    #[tokio::test]
     async fn times_out() {
         let args = sh("sleep 5");
         let r = Run {
@@ -246,6 +277,7 @@ mod tests {
             args: &args,
             input: None,
             working_dir: None,
+            env: &[],
             timeout: Duration::from_millis(200),
             is_done: None,
             include_errors: false,
@@ -262,6 +294,7 @@ mod tests {
             args: &[],
             input: None,
             working_dir: None,
+            env: &[],
             timeout: Duration::from_secs(1),
             is_done: None,
             include_errors: false,

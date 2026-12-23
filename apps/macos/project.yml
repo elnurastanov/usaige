@@ -10,8 +10,8 @@ options:
 
 settings:
   base:
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "10000"
+    MARKETING_VERSION: "1.1.0"
+    CURRENT_PROJECT_VERSION: "10100"
     SWIFT_VERSION: "5.0"
     MACOSX_DEPLOYMENT_TARGET: "14.0"
     # Ad-hoc signing until a Developer ID is set up (see SPEC.md → Distribution).
@@ -20,7 +20,14 @@ settings:
     DEVELOPMENT_TEAM: ""
     ENABLE_HARDENED_RUNTIME: YES
     DEAD_CODE_STRIPPING: YES
+    USAIGE_ID: app.usaige
+    USAIGE_NAME: Usaige
   configs:
+    # Debug builds are a separate app with their own settings, Keychain items and usage file, so trying one never
+    # touches the installed Usaige.
+    Debug:
+      USAIGE_ID: app.usaige.debug
+      USAIGE_NAME: Usaige Debug
     Release:
       # No debugger attachment (get-task-allow) in builds we ship.
       CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
@@ -49,7 +56,8 @@ targets:
     info:
       path: Usaige/Info.plist
       properties:
-        CFBundleDisplayName: Usaige
+        CFBundleDisplayName: $(USAIGE_NAME)
+        UsaigeDataFolder: $(USAIGE_NAME)
         CFBundleName: Usaige
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
@@ -58,7 +66,7 @@ targets:
         NSHumanReadableCopyright: "© 2026 Usaige contributors. GPL-3.0."
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.usaige
+        PRODUCT_BUNDLE_IDENTIFIER: $(USAIGE_ID)
         PRODUCT_NAME: Usaige
         # Icon Composer icon (Usaige/AppIcon.icon, drawn by scripts/make-icon.py) and the brand accent colour.
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -79,18 +87,19 @@ targets:
         com.apple.security.app-sandbox: true
         # Read the usage file the app writes (no App Group needed without a Team ID).
         com.apple.security.temporary-exception.files.home-relative-path.read-only:
-          - /Library/Application Support/Usaige/
+          - /Library/Application Support/$(USAIGE_NAME)/
     info:
       path: UsaigeWidget/Info.plist
       properties:
-        CFBundleDisplayName: Usaige
+        CFBundleDisplayName: $(USAIGE_NAME)
+        UsaigeDataFolder: $(USAIGE_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.usaige.widget
+        PRODUCT_BUNDLE_IDENTIFIER: $(USAIGE_ID).widget
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_NAME: UsaigeWidget
         SKIP_INSTALL: YES

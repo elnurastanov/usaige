@@ -81,7 +81,7 @@ struct UsageWidgetView: View {
                 Text("No limits reported.").font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if let next = usage.meters.first(where: { $0.id != primary?.id }) {
+            if let next = usage.secondMeter {
                 MeterRow(meter: next, provider: usage.provider, tint: brand, compact: true)
             } else if usage.error != nil {
                 Label("Needs attention", systemImage: "exclamationmark.triangle.fill")
@@ -96,14 +96,14 @@ struct UsageWidgetView: View {
             ? AnyLayout(HStackLayout(alignment: .top, spacing: 14))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
         let meterCount = family == .systemMedium ? 3 : 5
-        let fav = entry.payload.favoriteUsage?.provider
-        let ordered = providers.filter { $0.provider == fav } + providers.filter { $0.provider != fav }
+        let fav = entry.payload.favoriteUsage?.accountID
+        let ordered = providers.filter { $0.accountID == fav } + providers.filter { $0.accountID != fav }
         return VStack(alignment: .leading, spacing: 8) {
             layout {
                 ForEach(ordered.prefix(family == .systemMedium ? 2 : 4)) { usage in
                     VStack(alignment: .leading, spacing: 6) {
                         ProviderHeader(usage: usage, compact: true)
-                        ForEach(usage.meters.prefix(meterCount)) { meter in
+                        ForEach(usage.orderedMeters.prefix(meterCount)) { meter in
                             MeterRow(meter: meter, provider: usage.provider, tint: usage.provider.brandColor, compact: true)
                             if let reset = meter.resetsAt, family != .systemMedium {
                                 Text("resets in \(UsageFormat.countdown(to: reset, from: entry.date))")
@@ -135,7 +135,7 @@ struct UsaigeUsageWidget: Widget {
                 .containerBackground(.background, for: .widget)
         }
         .configurationDisplayName("AI usage")
-        .description("Small: your favorite provider. Medium and large: every connected provider.")
+        .description("Small: your favorite account. Medium and large: every connected account.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

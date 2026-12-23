@@ -33,6 +33,12 @@ pub fn claude_code_login_args() -> Vec<String> {
     to_strings(&["auth", "login", "--claudeai"])
 }
 
+/// Arguments that sign Claude Code out. Usaige runs this only in the folder of an account it added.
+#[uniffi::export]
+pub fn claude_code_logout_args() -> Vec<String> {
+    to_strings(&["auth", "logout"])
+}
+
 /// True when `claude auth status --json` says the user is signed in.
 #[uniffi::export]
 pub fn claude_code_parse_auth_status(exit_code: i32, stdout: String) -> bool {

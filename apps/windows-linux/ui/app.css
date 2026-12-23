@@ -192,6 +192,8 @@ input[role="switch"]:checked::after { transform: translateX(14px); }
 .card.deepseek { --brand: var(--deepseek); }
 
 .card-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.card-head > :not(.name) { flex-shrink: 0; }
+.card-head.tight .mini-switch span { display: none; }
 .logo {
   width: 36px;
   height: 36px;
@@ -204,7 +206,18 @@ input[role="switch"]:checked::after { transform: translateX(14px); }
 }
 .logo svg { width: 20px; height: 20px; fill: currentColor; stroke: none; }
 .name { font-weight: 600; font-size: 15px; }
+.name .account { font-weight: 400; color: var(--muted); }
+button.rename {
+  min-width: 0;
+  padding: 0 2px;
+  margin: 0 -2px;
+  border: none;
+  background: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .plan {
+  white-space: nowrap;
   font-size: 11px;
   font-weight: 600;
   color: var(--brand);
@@ -226,8 +239,11 @@ input[role="switch"]:checked::after { transform: translateX(14px); }
 .star.on svg { fill: currentColor; }
 .chevron svg { transition: transform 0.2s; }
 .chevron.collapsed svg { transform: rotate(-90deg); }
-.spacer { flex: 1; }
+.card-head > .spacer, .spacer { flex: 1 1 0; }
 .collapsed-percent { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--meter); }
+
+/* Another limit at 80 % or more, next to the user's main metric */
+.near { font-size: 12px; font-weight: 600; color: var(--meter); white-space: nowrap; }
 
 /* A card's own alerts switch */
 .mini-switch {
@@ -258,7 +274,9 @@ input[role="switch"]:checked::after { transform: translateX(14px); }
 .alert-note.high { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); }
 .alert-note svg { width: 13px; height: 13px; flex: none; }
 
-.budget-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.budget-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.budget-line .muted { flex: 1; }
+.budget-line.end { justify-content: flex-end; }
 
 .actions { display: flex; align-items: center; gap: 8px; }
 .waiting { color: var(--muted); }
@@ -297,6 +315,17 @@ button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger
 .primary { display: flex; align-items: center; gap: 12px; min-width: 190px; }
 .primary-text { display: flex; flex-direction: column; gap: 2px; }
 .primary-label { font-weight: 600; }
+button.main-tag {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 8px;
+  border: none;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+}
+button.main-tag:hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 22%, transparent); }
 .muted { color: var(--muted); font-size: 12px; }
 
 .ring { width: 72px; height: 72px; flex: none; position: relative; }
@@ -317,13 +346,24 @@ button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger
 
 .meters { flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .meter { display: flex; flex-direction: column; gap: 4px; }
+/* A limit under the ring: a click makes it the main metric */
+button.choose {
+  display: block;
+  margin: -5px -8px;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  text-align: left;
+  white-space: normal;
+}
 .meter-top { display: flex; align-items: baseline; gap: 4px; }
 .meter-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meter-value { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--meter); }
 .bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 3px; background: var(--meter); min-width: 6px; }
 
-.meter, .ring, .collapsed-percent { --meter: var(--brand); }
+.meter, .ring, .collapsed-percent, .near { --meter: var(--brand); }
 .warn { --meter: var(--amber); }
 .high { --meter: var(--red); }
 .unknown { --meter: var(--muted); }
@@ -361,12 +401,16 @@ button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger
 .dialog-body h2 { margin: 0; font-size: 17px; }
 .dialog-body p { margin: 0 0 6px; }
 .dialog-title { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
-.dialog-title .logo { width: 30px; height: 30px; }
-.dialog-title .logo.claude_api { --brand: var(--claude); }
+.dialog-title .logo { --brand: var(--text); width: 30px; height: 30px; }
+.dialog-title .logo.anthropic, .dialog-title .logo.claude_api { --brand: var(--claude); }
+.dialog-title .logo.gemini { --brand: var(--gemini); }
 .dialog-title .logo.copilot { --brand: var(--copilot); }
 .dialog-title .logo.openrouter { --brand: var(--openrouter); }
 .dialog-title .logo.deepseek { --brand: var(--deepseek); }
 .field { font-weight: 600; margin-top: 8px; }
+.dialog input.invalid { border-color: var(--red); outline-color: var(--red); }
+.problem { font-size: 12px; color: var(--red); }
+.dialog p.hint { margin: 6px 0 0; }
 .dialog input[type="password"], .dialog input[type="text"] {
   font: inherit;
   color: inherit;
@@ -378,7 +422,7 @@ button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger
 .money { display: flex; align-items: center; gap: 6px; }
 .money input { width: 130px; }
 .dialog .error { margin-top: 6px; }
-.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.dialog-buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .primary-button { background: var(--accent); color: #fff; border-color: transparent; }
 .primary-button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, black); }
 

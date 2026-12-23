@@ -7,9 +7,13 @@ use std::sync::Mutex;
 #[cfg(not(windows))]
 use std::time::Duration;
 
+use usaige_core::accounts::{cli_account_env, EnvVar};
+
 use super::ProviderError;
+use crate::model::AccountId;
 #[cfg(not(windows))]
 use crate::support::command::Run;
+use crate::support::store;
 
 static CACHED: Mutex<Option<HashMap<&'static str, PathBuf>>> = Mutex::new(None);
 
@@ -47,6 +51,50 @@ pub fn empty_folder(name: &str) -> PathBuf {
     dir
 }
 
+/// Where a CLI keeps the sign-in of one account: its own usual place for a provider's first account, a folder
+/// Usaige makes for an added one. The CLI keeps its own files there; Usaige only creates and deletes the folder.
+pub struct Account {
+    folder: Option<PathBuf>,
+    /// Points the CLI at the folder; empty for a first account.
+    pub env: Vec<EnvVar>,
+}
+
+impl Account {
+    pub fn of(id: AccountId) -> Self {
+        let folder = id
+            .is_added()
+            .then(|| store::dir().join("accounts").join(id.key()));
+        let env = folder.as_ref().map_or_else(Vec::new, |f| {
+            cli_account_env(
+                id.provider.as_str().into(),
+                f.to_string_lossy().into_owned(),
+            )
+        });
+        Account { folder, env }
+    }
+
+    /// Creates the folder (owner-only).
+    pub fn prepare(&self) -> Result<(), ProviderError> {
+        let Some(folder) = &self.folder else {
+            return Ok(());
+        };
+        store::create_private_dir(folder)
+            .map_err(|e| ProviderError::new(format!("Couldn't create the account's folder: {e}")))
+    }
+
+    /// Runs the CLI's own sign-out for the folder, then deletes it. Does nothing for a first account, whose sign-in
+    /// belongs to the user's terminal.
+    pub async fn remove(&self, sign_out: impl std::future::Future<Output = ()>) {
+        let Some(folder) = self.folder.as_ref().filter(|f| f.exists()) else {
+            return;
+        };
+        sign_out.await;
+        if let Err(e) = std::fs::remove_dir_all(folder) {
+            log::warn!("Can't delete an account's folder: {e}");
+        }
+    }
+}
+
 /// Known install folders first, then PATH, then (Linux) the user's login shell (`command -v <name>`), which
 /// knows about nvm and similar setups that only exist in an interactive shell.
 async fn locate(name: &str) -> Option<PathBuf> {
@@ -68,6 +116,7 @@ async fn locate(name: &str) -> Option<PathBuf> {
             args: &args,
             input: None,
             working_dir: None,
+            env: &[],
             timeout: Duration::from_secs(10),
             is_done: None,
             include_errors: false,
@@ -141,4 +190,26 @@ fn is_executable(path: &Path) -> bool {
     }
     #[cfg(not(unix))]
     meta.is_file()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::ProviderId;
+
+    #[test]
+    fn only_added_accounts_get_a_folder() {
+        let first = Account::of(AccountId::first(ProviderId::Anthropic));
+        assert!(first.folder.is_none() && first.env.is_empty());
+        let added = Account::of(AccountId::added(ProviderId::Codex, 1));
+        assert!(added.folder.unwrap().ends_with("accounts/codex-00000001"));
+        assert_eq!(added.env[0].name, "CODEX_HOME");
+    }
+
+    /// Signing out must never run for the account in the user's terminal.
+    #[tokio::test]
+    async fn first_account_is_never_signed_out() {
+        let first = Account::of(AccountId::first(ProviderId::Anthropic));
+        first.remove(async { panic!("signed out") }).await;
+    }
 }

@@ -1,4 +1,4 @@
-//! Usaige's own secrets (today: the Cursor API key Usaige created) in the OS secret store: Windows Credential
+//! Usaige's own secrets (the Cursor API keys Usaige created and the keys the user pasted, one per account) in the OS secret store: Windows Credential
 //! Manager, or the Secret Service on Linux (GNOME Keyring, KWallet, KeePassXC). Service `app.usaige`.
 //! Usaige never reads other apps' secrets.
 //!
@@ -12,24 +12,24 @@ use serde::{de::DeserializeOwned, Serialize};
 
 const SERVICE: &str = "app.usaige";
 
-pub async fn load<T: DeserializeOwned + Send + 'static>(account: &'static str) -> Option<T> {
-    let text = blocking(move || platform::load(account)).await.ok()??;
+pub async fn load<T: DeserializeOwned + Send + 'static>(account: String) -> Option<T> {
+    let text = blocking(move || platform::load(&account)).await.ok()??;
     serde_json::from_str(&text).ok()
 }
 
-pub async fn save<T: Serialize>(value: &T, account: &'static str) -> Result<(), String> {
+pub async fn save<T: Serialize>(value: &T, account: String) -> Result<(), String> {
     let text = serde_json::to_string(value).map_err(|e| e.to_string())?;
-    blocking(move || platform::save(account, &text))
+    blocking(move || platform::save(&account, &text))
         .await
         .map_err(|_| "Couldn't save the key.".to_string())?
 }
 
-pub async fn delete(account: &'static str) {
-    let _ = blocking(move || platform::delete(account)).await;
+pub async fn delete(account: String) {
+    let _ = blocking(move || platform::delete(&account)).await;
 }
 
-pub async fn exists(account: &'static str) -> bool {
-    blocking(move || platform::load(account))
+pub async fn exists(account: String) -> bool {
+    blocking(move || platform::load(&account))
         .await
         .ok()
         .flatten()
@@ -137,14 +137,14 @@ mod tests {
     #[tokio::test]
     #[ignore]
     async fn live_secret_store_round_trip() {
-        const ACCOUNT: &str = "selftest";
-        super::save(&vec!["value".to_string()], ACCOUNT)
+        let account = || "selftest".to_string();
+        super::save(&vec!["value".to_string()], account())
             .await
             .unwrap();
-        assert!(super::exists(ACCOUNT).await);
-        let back: Vec<String> = super::load(ACCOUNT).await.unwrap();
+        assert!(super::exists(account()).await);
+        let back: Vec<String> = super::load(account()).await.unwrap();
         assert_eq!(back, ["value"]);
-        super::delete(ACCOUNT).await;
-        assert!(!super::exists(ACCOUNT).await);
+        super::delete(account()).await;
+        assert!(!super::exists(account()).await);
     }
 }

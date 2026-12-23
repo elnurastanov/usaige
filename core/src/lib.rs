@@ -13,6 +13,7 @@
 
 uniffi::setup_scaffolding!();
 
+pub mod accounts;
 pub mod alerts;
 mod anthropic;
 pub mod antigravity;
