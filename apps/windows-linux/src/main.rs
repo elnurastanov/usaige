@@ -20,7 +20,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use app::Model;
-use model::{ProviderId, View};
+use model::{AccountId, ProviderId, View};
 
 pub const MAIN_WINDOW: &str = "main";
 
@@ -32,14 +32,14 @@ fn get_state(model: ModelState) -> View {
 }
 
 #[tauri::command]
-fn connect(id: ProviderId, model: ModelState) {
+fn connect(id: AccountId, model: ModelState) {
     model.connect(id);
 }
 
 /// Connects with a pasted key (Claude API, OpenAI API, OpenRouter, Copilot). Err: the text to show by the field.
 #[tauri::command]
 async fn connect_key(
-    id: ProviderId,
+    id: AccountId,
     key: String,
     budget_cents: Option<f64>,
     model: ModelState<'_>,
@@ -52,7 +52,7 @@ async fn connect_key(
 }
 
 #[tauri::command]
-async fn set_budget(id: ProviderId, cents: Option<f64>, model: ModelState<'_>) -> Result<(), ()> {
+async fn set_budget(id: AccountId, cents: Option<f64>, model: ModelState<'_>) -> Result<(), ()> {
     model.inner().clone().set_budget(id, cents).await;
     Ok(())
 }
@@ -68,8 +68,51 @@ fn set_alert_sound(on: bool, model: ModelState) {
 }
 
 #[tauri::command]
-fn set_provider_alerts(id: ProviderId, on: bool, model: ModelState) {
+fn set_provider_alerts(id: AccountId, on: bool, model: ModelState) {
     model.set_provider_alerts(id, on);
+}
+
+/// Adds another account of a provider. Waits for the sign-in in the browser; `cancel_add` stops it.
+#[tauri::command]
+async fn add_account(
+    provider: ProviderId,
+    name: String,
+    key: Option<String>,
+    budget_cents: Option<f64>,
+    model: ModelState<'_>,
+) -> Result<(), app::AddProblem> {
+    model
+        .inner()
+        .clone()
+        .add_account(provider, name, key, budget_cents)
+        .await
+}
+
+#[tauri::command]
+fn cancel_add(model: ModelState) {
+    model.cancel_add();
+}
+
+/// Why a name can't be used (another account of the provider has it), or null.
+#[tauri::command]
+fn name_problem(
+    provider: ProviderId,
+    name: String,
+    except: Option<AccountId>,
+    model: ModelState,
+) -> Option<String> {
+    model.name_problem(provider, &name, except)
+}
+
+#[tauri::command]
+fn set_name(id: AccountId, name: String, model: ModelState) -> Result<(), String> {
+    model.set_name(id, name)
+}
+
+/// The main metric; null goes back to Automatic.
+#[tauri::command]
+fn set_metric(id: AccountId, meter: Option<String>, model: ModelState) {
+    model.set_metric(id, meter);
 }
 
 /// The window scrolled to the card it was asked to show.
@@ -79,12 +122,12 @@ fn take_focus(model: ModelState) {
 }
 
 #[tauri::command]
-fn cancel_sign_in(id: ProviderId, model: ModelState) {
+fn cancel_sign_in(id: AccountId, model: ModelState) {
     model.cancel_sign_in(id);
 }
 
 #[tauri::command]
-async fn disconnect(id: ProviderId, model: ModelState<'_>) -> Result<(), ()> {
+async fn disconnect(id: AccountId, model: ModelState<'_>) -> Result<(), ()> {
     model.inner().clone().disconnect(id).await;
     Ok(())
 }
@@ -96,12 +139,12 @@ async fn refresh_all(model: ModelState<'_>) -> Result<(), ()> {
 }
 
 #[tauri::command]
-fn set_favorite(id: ProviderId, model: ModelState) {
+fn set_favorite(id: AccountId, model: ModelState) {
     model.set_favorite(id);
 }
 
 #[tauri::command]
-fn set_collapsed(id: ProviderId, collapsed: bool, model: ModelState) {
+fn set_collapsed(id: AccountId, collapsed: bool, model: ModelState) {
     model.set_collapsed(id, collapsed);
 }
 
@@ -140,11 +183,11 @@ fn popover_style(app: AppHandle) -> popover::Style {
     popover::style(&app)
 }
 
-/// Opens the providers window (the popover's empty state and its rows link to it), at `provider` when given.
+/// Opens the providers window (the popover's empty state and its rows link to it), at `account` when given.
 #[tauri::command]
-fn open_window(provider: Option<ProviderId>, app: AppHandle, model: ModelState) {
+fn open_window(account: Option<AccountId>, app: AppHandle, model: ModelState) {
     popover::hide(&app);
-    if let Some(id) = provider {
+    if let Some(id) = account {
         model.focus(id);
     }
     show_window(&app);
@@ -200,6 +243,11 @@ fn main() {
             get_state,
             connect,
             connect_key,
+            add_account,
+            cancel_add,
+            name_problem,
+            set_name,
+            set_metric,
             set_budget,
             set_alerts,
             set_alert_sound,

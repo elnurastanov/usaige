@@ -1,7 +1,7 @@
 //! Providers read with a key the user pastes into Usaige: Claude API and OpenAI API (admin keys, cost reports),
 //! OpenRouter, DeepSeek and ElevenLabs (API keys), xAI (a management key), Higgsfield (`KEY_ID:KEY_SECRET`) and
 //! Copilot (a fine-grained GitHub token with "Plan" read). The key is Usaige's own
-//! copy, in the OS secret store (service `app.usaige`, account = provider id). Usaige never reads other apps' keys.
+//! copy, in the OS secret store (service `app.usaige`, account = the account key). Usaige never reads other apps' keys.
 
 use serde::{Deserialize, Serialize};
 use usaige_core::claude_api::*;
@@ -16,7 +16,7 @@ use usaige_core::xai::*;
 use usaige_core::{DailyCost, UsageSnapshot};
 
 use super::ProviderError;
-use crate::model::ProviderId;
+use crate::model::{AccountId, ProviderId};
 use crate::support::{http, secrets};
 
 /// Cost reports come in pages of 31 days; a month never needs more than a few.
@@ -30,13 +30,13 @@ struct StoredKey {
     login: Option<String>,
 }
 
-pub async fn has_key(id: ProviderId) -> bool {
-    secrets::exists(id.as_str()).await
+pub async fn has_key(id: AccountId) -> bool {
+    secrets::exists(id.key()).await
 }
 
 /// Checks the key by reading usage with it, then keeps it.
 pub async fn connect(
-    id: ProviderId,
+    id: AccountId,
     key: &str,
     budget_cents: Option<f64>,
 ) -> Result<UsageSnapshot, ProviderError> {
@@ -47,29 +47,36 @@ pub async fn connect(
     if stored.key.is_empty() {
         return Err(ProviderError::new("Paste a key first."));
     }
-    let snapshot = fetch_with(id, &mut stored, budget_cents).await?;
-    secrets::save(&stored, id.as_str())
+    let snapshot = fetch_with(id.provider, &mut stored, budget_cents).await?;
+    secrets::save(&stored, id.key())
         .await
         .map_err(ProviderError::new)?;
     Ok(snapshot)
 }
 
 pub async fn fetch(
-    id: ProviderId,
+    id: AccountId,
     budget_cents: Option<f64>,
 ) -> Result<UsageSnapshot, ProviderError> {
-    let Some(mut stored) = secrets::load::<StoredKey>(id.as_str()).await else {
+    let Some(mut stored) = secrets::load::<StoredKey>(id.key()).await else {
         return Err(ProviderError::signed_out(format!(
             "{} isn't connected. Click Connect.",
-            id.display_name()
+            id.provider.display_name()
         )));
     };
-    fetch_with(id, &mut stored, budget_cents).await
+    fetch_with(id.provider, &mut stored, budget_cents).await
 }
 
 /// Forgets Usaige's copy of the key. The key itself stays valid until it is deleted at the provider.
-pub async fn sign_out(id: ProviderId) {
-    secrets::delete(id.as_str()).await;
+pub async fn sign_out(id: AccountId) {
+    secrets::delete(id.key()).await;
+}
+
+/// Whose key it is, to notice the same account being added twice. Copilot and xAI: the login or team, which two
+/// different keys can share. Others: the key itself.
+pub async fn identity(id: AccountId) -> Option<String> {
+    let stored = secrets::load::<StoredKey>(id.key()).await?;
+    Some(stored.login.map_or(stored.key, |l| l.to_lowercase()))
 }
 
 async fn fetch_with(

@@ -80,6 +80,17 @@ const KEYS = {
   },
 };
 
+/** Providers read through their own CLI, which signs in to an added account in a folder of its own. */
+const CLIS = { anthropic: "Claude Code", codex: "Codex" };
+/** What the user is signed in to in the browser. */
+const SITES = { codex: "ChatGPT" };
+const ADD_INTRO = {
+  cursor: "Usaige gets its own key for this account too, shown in that account's Cursor dashboard.",
+  claude_api: "Paste an Admin key from the other organization. Each account has its own budget and alerts.",
+  openai_api: "Paste an Admin key from the other organization. Each account has its own budget and alerts.",
+  copilot: "Paste a fine-grained token from the other GitHub account. Each account has its own allowance and alerts.",
+};
+
 let state = null;
 
 // MARK: - Views
@@ -117,28 +128,30 @@ function actions(p) {
       p.busy ? h("span", { class: "spinner", "aria-label": "Refreshing" }) : null,
       h("button", {
         type: "button", class: "danger",
-        title: HELP[p.id].disconnect ?? `Forget the key on this computer. It stays valid until you delete it at ${p.name}.`,
-        onclick: () => invoke("disconnect", { id: p.id }),
+        title: HELP[p.provider].disconnect ?? `Forget the key on this computer. It stays valid until you delete it at ${p.name}.`,
+        onclick: () => (p.added ? removeDialog(p) : invoke("disconnect", { id: p.id })),
       }, "Disconnect"));
   }
   return h("div", { class: "actions" },
+    // An added account the provider signed out: sign in again, or take the card away.
+    p.added ? h("button", { type: "button", onclick: () => removeDialog(p) }, "Remove") : null,
     h("button", {
-      type: "button", title: HELP[p.id].connect,
+      type: "button", title: HELP[p.provider].connect,
       onclick: () => (p.usesKey ? keyDialog(p) : invoke("connect", { id: p.id })),
     }, "Connect"));
 }
 
-/** This provider's own alerts switch; greyed out while usage alerts are off for all providers. */
+/** This account's own alerts switch; greyed out while usage alerts are off for all providers. */
 function alertSwitch(p) {
   const input = h("input", {
     type: "checkbox", role: "switch", checked: p.alerts, disabled: !state.alertsEnabled,
-    "aria-label": `Alerts for ${p.name}`,
+    "aria-label": `Alerts for ${p.title}`,
     onchange: (e) => invoke("set_provider_alerts", { id: p.id, on: e.target.checked }),
   });
   return h("label", {
     class: `mini-switch ${state.alertsEnabled ? "" : "off"}`,
     title: state.alertsEnabled
-      ? `80% and 95% alerts for ${p.name}.`
+      ? `80% and 95% alerts for ${p.title}.`
       : "Usage alerts are off for all providers. Turn them on above.",
   }, icons.bell(), h("span", {}, "Alerts"), input);
 }
@@ -152,44 +165,82 @@ function alertNote(p) {
   return h("div", { class: `alert-note ${last.level >= 95 ? "high" : ""}`, role: "status" }, icons.bell(), h("span", {}, text));
 }
 
-function budgetLine(p, primary) {
-  if (!p.hasBudget || !p.connected) return null;
-  const lag = p.id === "copilot" ? "" : " Data runs a few minutes behind.";
+function addAccountButton(p) {
+  if (!p.offersAnother) return null;
+  return h("button", {
+    type: "button", class: "small", title: `Add another ${p.name} account.`, onclick: () => addDialog(p),
+  }, "Add account");
+}
+
+/** The card's last line: the budget where there is one, and "Add account" on the provider's last card. */
+function lastLine(p) {
+  const add = addAccountButton(p);
+  if (!p.hasBudget || !p.connected) return add ? h("div", { class: "budget-line end" }, add) : null;
+  const budget = automaticMeter(p.usage);
+  const lag = p.provider === "copilot" ? "" : " Data runs a few minutes behind.";
   let text;
-  if (primary?.limit == null) {
-    text = p.id === "copilot"
+  if (budget?.limit == null) {
+    text = p.provider === "copilot"
       ? "Set your plan's monthly AI credits to see the share used and get alerts."
       : `No budget: dollars spent only, no alerts.${lag}`;
   } else {
-    text = p.id === "copilot" ? "Allowance is yours, set in Usaige. 1 AI credit = 1¢." : `Budget is yours, set in Usaige.${lag}`;
+    text = p.provider === "copilot" ? "Allowance is yours, set in Usaige. 1 AI credit = 1¢." : `Budget is yours, set in Usaige.${lag}`;
   }
   return h("div", { class: "budget-line" },
     h("span", { class: "muted" }, text),
-    h("button", { type: "button", class: "small", onclick: () => budgetDialog(p) }, "Edit budget"));
+    h("button", { type: "button", class: "small", onclick: () => budgetDialog(p) }, "Edit budget"),
+    add);
+}
+
+/** The provider and, in grey, the account's name; a click renames it. */
+function cardTitle(p) {
+  if (!p.canName || !(p.connected || p.added)) return h("span", { class: "name" }, accountTitle(p));
+  return h("button", {
+    type: "button", class: "name rename",
+    title: p.accountName ? "Rename this account" : "Name this account",
+    onclick: () => renameDialog(p),
+  }, accountTitle(p));
+}
+
+/** A limit under the ring: a click makes it the main metric. */
+function choosable(meter, p) {
+  return h("button", {
+    type: "button", class: "choose",
+    title: `Make ${meter.label} the main metric.`,
+    onclick: () => invoke("set_metric", { id: p.id, meter: meter.id }),
+  }, meterRow(meter, p.provider));
 }
 
 function card(p) {
   const usage = p.connected ? p.usage : null;
-  const primary = usage ? primaryMeter(usage) : null;
+  const primary = usage ? primaryMeter(p) : null;
   const hasMeters = primary != null;
   const collapsed = p.collapsed && hasMeters;
+  const near = hasMeters ? nearLimit(p) : null;
+  // Folded with a second limit named: the head drops the plan and the word "Alerts" to keep the name readable. A
+  // named pay-as-you-go account needs the room more than its kind of key ("Admin key").
+  const tight = collapsed && near != null;
+  const showsPlan = !tight && !(p.accountName && p.payAsYouGo);
 
-  const head = h("div", { class: "card-head" },
-    h("div", { class: "logo" }, icons.logo(p.id)),
-    h("span", { class: "name" }, p.name),
-    usage?.plan ? h("span", { class: "plan" }, usage.plan) : null,
+  const head = h("div", { class: `card-head ${tight ? "tight" : ""}` },
+    h("div", { class: "logo" }, icons.logo(p.provider)),
+    cardTitle(p),
+    usage?.plan && showsPlan ? h("span", { class: "plan" }, usage.plan) : null,
     p.connected ? h("button", {
       type: "button",
       class: `icon-button star ${p.favorite ? "on" : ""}`,
       title: p.favorite ? "Favorite: shown in the tray." : "Make favorite: show it in the tray.",
-      "aria-label": p.favorite ? `${p.name} is your favorite` : `Make ${p.name} your favorite`,
+      "aria-label": p.favorite ? `${p.title} is your favorite` : `Make ${p.title} your favorite`,
       "aria-pressed": p.favorite ? "true" : "false",
       onclick: () => invoke("set_favorite", { id: p.id }),
     }, icons.star()) : null,
     h("span", { class: "spacer" }),
+    collapsed && near
+      ? h("span", { class: `near ${level(near.usedPercent)}` }, `${near.label.split(" (")[0]} ${meterValue(near, p.provider)}`)
+      : null,
     collapsed
       ? h("span", { class: `collapsed-percent ${level(primary.usedPercent)}`, title: `${primary.label} — expand for details.` },
-        meterValue(primary, p.id))
+        meterValue(primary, p.provider))
       : null,
     p.connected ? alertSwitch(p) : null,
     actions(p),
@@ -197,7 +248,7 @@ function card(p) {
       type: "button",
       class: `icon-button chevron ${collapsed ? "collapsed" : ""}`,
       title: collapsed ? "Show usage details" : "Hide usage details",
-      "aria-label": collapsed ? `Expand ${p.name}` : `Collapse ${p.name}`,
+      "aria-label": collapsed ? `Expand ${p.title}` : `Collapse ${p.title}`,
       "aria-expanded": collapsed ? "false" : "true",
       onclick: () => invoke("set_collapsed", { id: p.id, collapsed: !collapsed }),
     }, icons.chevron()) : null);
@@ -217,21 +268,29 @@ function card(p) {
     details = [
       h("div", { class: "details" },
         h("div", { class: "primary" },
-          ring(primary, p.id),
+          ring(primary, p.provider),
           h("div", { class: "primary-text" },
             h("span", { class: "primary-label" }, primary.label),
             amountLine,
-            primary.resetsAt != null ? h("span", { class: "muted" }, `resets in ${countdown(primary.resetsAt)}`) : null)),
-        others.length ? h("div", { class: "meters" }, others.map((m) => meterRow(m, p.id))) : null),
+            primary.resetsAt != null ? h("span", { class: "muted" }, `resets in ${countdown(primary.resetsAt)}`) : null,
+            chosenMeter(p) ? h("button", {
+              type: "button", class: "main-tag",
+              title: "Your main metric. Click to go back to automatic.",
+              "aria-label": "Main metric. Click to go back to automatic",
+              onclick: () => invoke("set_metric", { id: p.id, meter: null }),
+            }, "Main ×") : null)),
+        others.length ? h("div", { class: "meters" }, others.map((m) => choosable(m, p))) : null),
       alertNote(p),
-      budgetLine(p, primary),
+      lastLine(p),
     ];
+  } else if (!hasMeters) {
+    details = lastLine(p);
   }
 
-  return h("article", { class: `card ${p.id}`, id: `card-${p.id}`, "aria-label": p.name }, head, error, details);
+  return h("article", { class: `card ${p.provider}`, id: `card-${p.id}`, "aria-label": p.title }, head, error, details);
 }
 
-// MARK: - Dialogs (a pasted key, a budget)
+// MARK: - Dialogs (a pasted key, a budget, accounts)
 
 function dollarsToCents(text) {
   const value = parseFloat(String(text).replace(",", ".").replace(/[$\s]/g, ""));
@@ -259,9 +318,17 @@ function openDialog(label, build) {
   return dialog;
 }
 
-function keyDialog(p) {
-  const copy = KEYS[p.id];
+function dialogTitle(p, text) {
+  return h("div", { class: "dialog-title" }, h("div", { class: `logo ${p.provider}` }, icons.logo(p.provider)), h("h2", {}, text));
+}
+
+function keptIn(copy) {
   const store = state.platform === "windows" ? "Windows Credential Manager" : "your keyring";
+  return `Kept in ${store} on this computer and sent only to ${copy.host}.`;
+}
+
+function keyDialog(p) {
+  const copy = KEYS[p.provider];
   openDialog(copy.title, (close) => {
     const key = h("input", { type: "password", id: "key", placeholder: copy.placeholder, autocomplete: "off", spellcheck: "false", required: true });
     const budget = copy.budgetTitle
@@ -288,11 +355,11 @@ function keyDialog(p) {
         }
       },
     },
-    h("div", { class: "dialog-title" }, h("div", { class: `logo ${p.id}` }, icons.logo(p.id)), h("h2", {}, copy.title)),
+    dialogTitle(p, copy.title),
     h("p", { class: "muted" }, copy.intro),
     h("label", { class: "field", for: "key" }, copy.field),
     key,
-    h("span", { class: "muted" }, `Kept in ${store} on this computer and sent only to ${copy.host}.`),
+    h("span", { class: "muted" }, keptIn(copy)),
     budget ? [
       h("label", { class: "field", for: "budget" }, copy.budgetTitle, copy.budgetRequired ? null : h("span", { class: "muted" }, " (optional)")),
       h("div", { class: "money" }, h("span", { class: "muted" }, "$"), budget),
@@ -308,7 +375,7 @@ function keyDialog(p) {
 }
 
 function budgetDialog(p) {
-  const copy = KEYS[p.id];
+  const copy = KEYS[p.provider];
   openDialog(copy.budgetTitle, (close) => {
     const budget = h("input", { type: "text", id: "budget", inputmode: "decimal", placeholder: "none", value: centsToDollars(p.budget) });
     const form = h("form", {
@@ -328,6 +395,193 @@ function budgetDialog(p) {
     setTimeout(() => budget.select(), 0);
     return form;
   });
+}
+
+/** A name field with the reason the name can't be used under it. `changed(ready)` runs after every check. */
+function nameField(label, value, p, except, changed) {
+  const input = h("input", { type: "text", id: "account-name", placeholder: "Work", value, maxlength: 40, autocomplete: "off", spellcheck: "false" });
+  const problem = h("span", { class: "problem", role: "alert", hidden: true });
+  let latest = 0;
+  const check = async () => {
+    const turn = ++latest;
+    const text = await invoke("name_problem", { provider: p.provider, name: input.value, except });
+    if (turn !== latest) return; // typed on meanwhile
+    problem.textContent = text ?? "";
+    problem.hidden = !text;
+    input.classList.toggle("invalid", !!text);
+    changed(!text);
+  };
+  input.addEventListener("input", check);
+  setTimeout(() => input.select(), 0);
+  return { input, check, view: [h("label", { class: "field", for: "account-name" }, label), input, problem] };
+}
+
+/** "a Claude", "an OpenAI API". */
+function withArticle(name) {
+  return `${/^[AEIOUx]/.test(name) ? "an" : "a"} ${name}`;
+}
+
+/** Adds another account: its name, then the sign-in in the browser or a key. */
+function addDialog(p) {
+  const copy = p.usesKey ? KEYS[p.provider] : null;
+  const cli = CLIS[p.provider];
+  const title = `Add ${withArticle(p.name)} account`;
+  const action = copy ? "Connect" : "Sign in";
+  let working = false;
+  let nameOk = true;
+  const dialog = openDialog(title, (close) => {
+    const cancel = () => {
+      if (working) invoke("cancel_add");
+      close();
+    };
+    const ready = () => nameOk && name.input.value.trim() && (!key || key.value.trim());
+    const update = () => {
+      submit.disabled = working || !ready();
+    };
+    const name = nameField("Name of the new account", "", p, null, (ok) => {
+      nameOk = ok;
+      update();
+    });
+    const key = copy
+      ? h("input", { type: "password", id: "key", placeholder: copy.placeholder, autocomplete: "off", spellcheck: "false", oninput: update })
+      : null;
+    const budget = copy?.budgetTitle
+      ? h("input", { type: "text", id: "budget", inputmode: "decimal", placeholder: "100", value: copy.budgetDefault })
+      : null;
+    const error = h("div", { class: "error", role: "alert", hidden: true });
+    const waiting = h("span", { class: "waiting", hidden: true }, copy ? "Checking…" : "Finish in your browser…");
+    const submit = h("button", { type: "submit", class: "primary-button", disabled: true }, action);
+    const setWorking = (on) => {
+      working = on;
+      waiting.hidden = !on;
+      name.input.disabled = on;
+      update();
+    };
+    const form = h("form", {
+      class: "dialog-body",
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (working || !ready()) return;
+        error.hidden = true;
+        setWorking(true);
+        try {
+          await invoke("add_account", {
+            provider: p.provider, name: name.input.value, key: key?.value ?? null,
+            budgetCents: budget ? dollarsToCents(budget.value) : null,
+          });
+          close();
+        } catch (problem) {
+          setWorking(false);
+          if (problem.kind === "same") {
+            form.replaceChildren(...sameAccount(p, problem, close, () => {
+              form.replaceChildren(...content);
+              if (key) key.value = "";
+              update();
+            }));
+          } else if (problem.kind !== "cancelled") {
+            error.replaceChildren(icons.warning(), h("span", {}, problem.message ?? String(problem)));
+            error.hidden = false;
+          }
+        }
+      },
+    },
+    dialogTitle(p, title),
+    h("p", {}, cli
+      ? `${cli} signs in to it in a separate folder. The account in your terminal stays signed in.`
+      : ADD_INTRO[p.provider] ?? "Paste a key from the other account. Each account has its own alerts."),
+    name.view,
+    copy
+      ? [
+        h("label", { class: "field", for: "key" }, copy.field),
+        key,
+        h("span", { class: "muted" }, keptIn(copy)),
+        budget ? [
+          h("label", { class: "field", for: "budget" }, copy.budgetTitle, copy.budgetRequired ? null : h("span", { class: "muted" }, " (optional)")),
+          h("div", { class: "money" }, h("span", { class: "muted" }, "$"), budget),
+        ] : null,
+      ]
+      : h("p", { class: "muted hint" },
+        "Your browser opens next. If it is still signed in to your other account, switch accounts there first."),
+    error,
+    h("div", { class: "dialog-buttons" }, waiting,
+      h("button", { type: "button", onclick: cancel }, "Cancel"),
+      submit));
+    const content = [...form.childNodes];
+    return form;
+  });
+  // Escape closes the dialog: stop a sign-in that is still waiting too.
+  dialog.addEventListener("cancel", () => {
+    if (working) invoke("cancel_add");
+  });
+}
+
+/** The add dialog's content after signing in to an account that is already here. */
+function sameAccount(p, problem, close, again) {
+  return [
+    dialogTitle(p, "That is the same account"),
+    h("p", {}, p.usesKey
+      ? `This key belongs to an account that is already here as ${problem.existing}.`
+      : `You signed in to ${problem.email ?? "that account"} again, which is already here as ${problem.existing}.`),
+    h("p", {}, p.usesKey
+      ? "Paste a key from the other account."
+      : `Sign out of ${SITES[p.provider] ?? p.name} in your browser, or use a private window, then try again.`),
+    h("div", { class: "dialog-buttons" },
+      h("button", { type: "button", onclick: close }, "Cancel"),
+      h("button", { type: "button", class: "primary-button", onclick: again }, "Try again")),
+  ];
+}
+
+function renameDialog(p) {
+  openDialog("Name this account", (close) => {
+    let ok = true;
+    const save = h("button", { type: "submit", class: "primary-button" }, "Save");
+    const name = nameField("Name", p.accountName ?? "", p, p.id, (valid) => {
+      ok = valid && (!p.added || name.input.value.trim() !== "");
+      save.disabled = !ok;
+    });
+    return h("form", {
+      class: "dialog-body",
+      onsubmit: async (e) => {
+        e.preventDefault();
+        await name.check();
+        if (!ok) return;
+        await invoke("set_name", { id: p.id, name: name.input.value });
+        close();
+      },
+    },
+    dialogTitle(p, "Name this account"),
+    name.view,
+    p.added ? null : h("span", { class: "muted" }, `Leave it empty to show just ${p.name}.`),
+    h("div", { class: "dialog-buttons" },
+      h("button", { type: "button", onclick: close }, "Cancel"),
+      save));
+  });
+}
+
+/** Asks before an added account is taken out of Usaige. */
+function removeDialog(p) {
+  const cli = CLIS[p.provider];
+  const title = `Disconnect ${p.title}?`;
+  openDialog(title, (close) => h("form", {
+    class: "dialog-body",
+    onsubmit: (e) => {
+      e.preventDefault();
+      invoke("disconnect", { id: p.id });
+      close();
+    },
+  },
+  dialogTitle(p, title),
+  cli
+    ? [
+      h("p", {}, `Usaige signs ${cli} out of ${p.accountName} and deletes the folder it made for it.`),
+      h("p", {}, "Your other accounts, and the one in your terminal, stay signed in."),
+    ]
+    : h("p", {}, p.usesKey
+      ? `Usaige forgets the key for ${p.accountName}. It stays valid until you delete it at ${p.name}.`
+      : `Usaige forgets its Cursor key for ${p.accountName}. Delete it in the Cursor dashboard to revoke it now.`),
+  h("div", { class: "dialog-buttons" },
+    h("button", { type: "button", onclick: close }, "Cancel"),
+    h("button", { type: "submit", class: "danger" }, "Disconnect"))));
 }
 
 // MARK: - Render

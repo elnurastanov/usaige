@@ -43,19 +43,39 @@ pub fn update(app: &AppHandle, view: &View) {
 /// What the icon shows: the ring and the tooltip, or `None` for the app icon.
 fn icon_and_tooltip(view: &View) -> Option<(Ring, String)> {
     let now = now_unix();
-    let meter = view
-        .favorite()
-        .and_then(|p| p.usage.as_ref())
-        .and_then(|u| u.primary_meter())?;
+    let favorite = view.favorite()?;
+    let meter = favorite.primary_meter()?;
     let percent = meter.used_percent?;
     let fill = meter
         .time_left_fraction(now)
         .unwrap_or(percent.clamp(0.0, 100.0) / 100.0);
-    let mut tip = format!("Used {}", model::percent(percent));
-    if let Some(reset) = meter.resets_at {
-        tip.push_str(&format!(", resets in {}", model::countdown(reset, now)));
+    let near = favorite.near_limit();
+    let tip = if favorite.account_name.is_some() || favorite.metric.is_some() {
+        // Say which account and which limit the number is about.
+        let mut lines = vec![favorite.title.clone(), limit_line(meter, now)];
+        lines.extend(near.map(|m| limit_line(m, now)));
+        lines.join("\n")
+    } else {
+        let mut tip = format!("Used {}", model::percent(percent));
+        if let Some(reset) = meter.resets_at {
+            tip.push_str(&format!(", resets in {}", model::countdown(reset, now)));
+        }
+        tip
+    };
+    let dot = near.and_then(|m| m.used_percent);
+    Some((Ring { percent, fill, dot }, tip))
+}
+
+/// "Weekly 96%, resets in 1d 6h"
+fn limit_line(m: &model::StoredMeter, now: i64) -> String {
+    let mut line = m.label.clone();
+    if let Some(percent) = m.used_percent {
+        line.push_str(&format!(" {}", model::percent(percent)));
     }
-    Some((Ring { percent, fill }, tip))
+    if let Some(reset) = m.resets_at {
+        line.push_str(&format!(", resets in {}", model::countdown(reset, now)));
+    }
+    line
 }
 
 /// The app icon (32×32 PNG) for the tray while nothing is connected.
@@ -108,6 +128,19 @@ impl Look {
 pub(crate) struct Ring {
     pub percent: f64,
     pub fill: f64,
+    /// Another limit than the user's main metric that is at 80 % or more: a dot at the top right.
+    pub dot: Option<f64>,
+}
+
+/// The tray's colour for a percent (SPEC §3.5).
+fn level_color(percent: f64) -> [u8; 3] {
+    if percent >= 95.0 {
+        RED
+    } else if percent >= 80.0 {
+        AMBER
+    } else {
+        TEAL
+    }
 }
 
 impl Ring {
@@ -119,13 +152,9 @@ impl Ring {
         let k = n / 32.0; // the design is in 32-pixel units
         let outer = n / 2.0 - 0.4 * k;
         let inner = outer - 2.6 * k;
-        let color = if self.percent >= 95.0 {
-            RED
-        } else if self.percent >= 80.0 {
-            AMBER
-        } else {
-            TEAL
-        };
+        let color = level_color(self.percent);
+        // The dot, with a clear gap around it so it stands off the ring.
+        let (dot_x, dot_y, dot_radius, gap) = (n - 5.6 * k, 5.6 * k, 5.4 * k, 1.6 * k);
         let fill = self.fill.clamp(0.0, 1.0);
         let value = self.percent.clamp(0.0, 999.0).round() as u32;
         let number = Number::layout(value, n, look.digits);
@@ -134,11 +163,20 @@ impl Ring {
         let mut rgba = vec![0u8; size * size * 4];
         for y in 0..size {
             for x in 0..size {
-                let (mut ring, mut ink, mut edge) = (0.0, 0.0, 0.0);
+                let (mut ring, mut ink, mut edge, mut dot) = (0.0, 0.0, 0.0, 0.0);
                 for sy in 0..SUB {
                     for sx in 0..SUB {
                         let px = x as f64 + (sx as f64 + 0.5) / SUB as f64;
                         let py = y as f64 + (sy as f64 + 0.5) / SUB as f64;
+                        if self.dot.is_some() {
+                            let d = (px - dot_x).hypot(py - dot_y);
+                            if d <= dot_radius {
+                                dot += 1.0;
+                            }
+                            if d <= dot_radius + gap {
+                                continue;
+                            }
+                        }
                         let (dx, dy) = (px - n / 2.0, py - n / 2.0);
                         let r = dx.hypot(dy);
                         if (inner..=outer).contains(&r) {
@@ -159,6 +197,11 @@ impl Ring {
                 over(&mut pixel, color, ring / samples);
                 over(&mut pixel, [0, 0, 0], 0.45 * edge / samples);
                 over(&mut pixel, look.text, ink / samples);
+                over(
+                    &mut pixel,
+                    level_color(self.dot.unwrap_or(0.0)),
+                    dot / samples,
+                );
                 let i = (y * size + x) * 4;
                 for c in 0..4 {
                     rgba[i + c] = (pixel[c] * 255.0).round() as u8;
@@ -297,6 +340,7 @@ mod tests {
         let half = Ring {
             percent: 54.0,
             fill: 0.5,
+            dot: None,
         }
         .draw(SIZE, &Look::PANEL);
         assert_eq!(half.len(), SIZE * SIZE * 4);
@@ -310,9 +354,39 @@ mod tests {
         assert_eq!(pixel(&half, SIZE, 0, 0)[3], 0);
         assert!(half.chunks(4).any(|p| p == [255, 255, 255, 255]));
         // ≥ 80 % turns amber, ≥ 95 % red.
-        let ring = |percent| Ring { percent, fill: 1.0 }.draw(SIZE, &Look::PANEL);
+        let ring = |percent| {
+            Ring {
+                percent,
+                fill: 1.0,
+                dot: None,
+            }
+            .draw(SIZE, &Look::PANEL)
+        };
         assert_eq!(&pixel(&ring(85.0), SIZE, 30, 16)[..3], &AMBER);
         assert_eq!(&pixel(&ring(95.0), SIZE, 30, 16)[..3], &RED);
+    }
+
+    #[test]
+    fn dot_for_another_limit() {
+        let ring = |dot| {
+            Ring {
+                percent: 27.0,
+                fill: 1.0,
+                dot,
+            }
+            .draw(SIZE, &Look::PANEL)
+        };
+        assert_eq!(
+            pixel(&ring(Some(96.0)), SIZE, 26, 5),
+            [RED[0], RED[1], RED[2], 255]
+        );
+        assert_eq!(&pixel(&ring(Some(82.0)), SIZE, 26, 5)[..3], &AMBER);
+        // Only the top right changes: the ring keeps its own colour elsewhere.
+        assert_eq!(
+            pixel(&ring(Some(96.0)), SIZE, 30, 20),
+            pixel(&ring(None), SIZE, 30, 20)
+        );
+        assert_eq!(&pixel(&ring(None), SIZE, 30, 16)[..3], &TEAL);
     }
 
     #[test]
@@ -339,6 +413,7 @@ mod tests {
         let ring = Ring {
             percent: 70.0,
             fill: 0.6,
+            dot: None,
         };
         let light = ring.draw(16, &Look::taskbar(true));
         let dark = ring.draw(16, &Look::taskbar(false));

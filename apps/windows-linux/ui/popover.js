@@ -1,5 +1,6 @@
 // The tray popover (like the macOS menu bar popover, SPEC §3.2): the favorite with all its meters, then one line
-// per other connected provider showing the meter closest to its limit; a click on a line opens its card.
+// per other connected account showing its main metric (on Automatic the meter closest to its limit); a click on a line
+// opens its card.
 // Helpers and shared views: common.js. Escape or a click elsewhere closes it.
 "use strict";
 
@@ -12,8 +13,8 @@ function section(p) {
   const usage = p.usage;
   const alert = p.lastAlert;
   const head = h("div", { class: "section-head" },
-    h("span", { class: "logo-small" }, icons.logo(p.id)),
-    h("strong", { class: "name" }, p.name),
+    h("span", { class: "logo-small" }, icons.logo(p.provider)),
+    h("strong", { class: "name" }, accountTitle(p)),
     usage?.plan ? h("span", { class: "plan-grey" }, usage.plan) : null,
     h("span", { class: "star", title: "Your favorite" }, icons.star()),
     h("span", { class: "spacer" }),
@@ -21,32 +22,38 @@ function section(p) {
     p.busy && !usage ? h("span", { class: "spinner", "aria-label": "Loading" }) : null);
   const body = [];
   if (usage) {
-    body.push(...usage.meters.map((m) => meterRow(m, p.id)));
+    // The chosen meter first.
+    const chosen = chosenMeter(p);
+    const meters = chosen ? [chosen, ...usage.meters.filter((m) => m !== chosen)] : usage.meters;
+    body.push(...meters.map((m) => meterRow(m, p.provider)));
     if (!usage.meters.length) body.push(h("span", { class: "muted" }, "No limits reported for this plan."));
   }
   if (p.error) body.push(h("div", { class: "error", role: "status" }, icons.warning(), h("span", {}, p.error)));
-  return h("section", { class: `section ${p.id}`, "aria-label": p.name }, head, body);
+  return h("section", { class: `section ${p.provider}`, "aria-label": p.title }, head, body);
 }
 
 function row(p) {
   const usage = p.usage;
-  const meter = usage ? closestToLimit(usage) : null;
-  const usual = meter == null || meter.id === primaryMeter(usage)?.id;
-  const plain = meter != null && meter.usedPercent == null && showsAmount(meter, p.id);
+  const meter = usage ? rowMeter(p) : null;
+  const usual = meter == null || meter.id === primaryMeter(p)?.id;
+  const near = usage ? nearLimit(p) : null;
+  const plain = meter != null && meter.usedPercent == null && showsAmount(meter, p.provider);
   const bar = h("div", { class: `bar ${meter?.usedPercent == null ? "empty" : ""}` }, h("div", { class: "bar-fill" }));
   if (meter?.usedPercent != null) bar.firstChild.style.width = `${Math.min(Math.max(meter.usedPercent, 0), 100)}%`;
   const needsAttention = p.error != null && meter == null;
   return h("button", {
     type: "button",
-    class: `row ${p.id} ${plain ? "plain" : level(meter?.usedPercent)}`,
-    title: p.error ?? `Open ${p.name} in Usaige`,
-    onclick: () => invoke("open_window", { provider: p.id }),
+    class: `row ${p.provider} ${plain ? "plain" : level(meter?.usedPercent)}`,
+    title: p.error ?? `Open ${p.title} in Usaige`,
+    onclick: () => invoke("open_window", { account: p.id }),
   },
-  h("span", { class: "logo-small" }, icons.logo(p.id)),
-  h("span", { class: "row-name" }, h("span", {}, p.name), usual ? null : h("small", {}, meter.label)),
+  h("span", { class: "logo-small" }, icons.logo(p.provider)),
+  h("span", { class: "row-name" }, h("span", {}, accountTitle(p)),
+    near ? h("small", { class: `near ${level(near.usedPercent)}` }, `${near.label} ${meterValue(near, p.provider)}`)
+      : usual ? null : h("small", {}, meter.label)),
   needsAttention
     ? h("span", { class: "row-attention" }, "Needs attention")
-    : [bar, h("span", { class: "row-value" }, meter ? meterValue(meter, p.id) : "–")],
+    : [bar, h("span", { class: "row-value" }, meter ? meterValue(meter, p.provider) : "–")],
   p.error && !needsAttention ? h("span", { class: "row-attention-icon", "aria-label": p.error }, icons.warning()) : null);
 }
 

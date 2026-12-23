@@ -44,10 +44,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         #if DEBUG
         if let dir = ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_DIR"] {
-            if let focus = ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_FOCUS"].flatMap(ProviderID.init(rawValue:)) {
+            if let focus = ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_FOCUS"].flatMap(AccountID.init(key:)) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in model.focusedProvider = focus }
             }
+            // `USAIGE_SNAPSHOT_METRIC=anthropic=weekly`: with that main metric chosen.
+            if let choice = ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_METRIC"]?.split(separator: "="),
+               choice.count == 2, let id = AccountID(key: String(choice[0])) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in model.setMainMeter(id, String(choice[1])) }
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [self] in
+                Snapshot.save(statusItem.button, to: URL(fileURLWithPath: dir).appendingPathComponent("menubar.png"))
+                Snapshot.writeSheets(model, to: URL(fileURLWithPath: dir))
                 Snapshot.write(window.nsWindow, statusItem: statusItem, to: URL(fileURLWithPath: dir))
             }
         }
@@ -120,12 +127,13 @@ final class MainWindow: NSObject, NSWindowDelegate {
 @MainActor
 final class StatusItemController: NSObject {
     private let model: AppModel
-    private let openApp: (ProviderID?) -> Void
+    private let openApp: (AccountID?) -> Void
     private var item: NSStatusItem?
     private let popover = NSPopover()
+    private let dot = LimitDot()
     private var cancellables: Set<AnyCancellable> = []
 
-    init(model: AppModel, openApp: @escaping (ProviderID?) -> Void) {
+    init(model: AppModel, openApp: @escaping (AccountID?) -> Void) {
         self.model = model
         self.openApp = openApp
         super.init()
@@ -175,20 +183,42 @@ final class StatusItemController: NSObject {
 
     private func updateIcon() {
         guard let button = item?.button else { return }
-        let meter = model.favoriteState?.usage?.primaryMeter
+        let usage = model.favoriteState?.usage
+        let meter = usage?.primaryMeter
+        // After the image: the button gets its size from it.
+        defer {
+            button.layoutSubtreeIfNeeded()
+            dot.show(usage?.nearLimit?.usedPercent, on: button)
+        }
         if let meter, let percent = meter.usedPercent,
            let ring = MenuBarIcon.ring(percent: percent, timeLeft: meter.timeLeftFraction()) {
             button.image = ring
             var label = "Usaige, usage \(UsageFormat.percent(percent))"
             if let reset = meter.resetsAt { label += ", resets in \(UsageFormat.countdown(to: reset))" }
+            var tip = label.replacingOccurrences(of: "Usaige, usage", with: "Used")
+            if let usage, usage.name != nil || usage.chosenMeter != nil {
+                // Say which account and which limit the number is about.
+                tip = [usage.title, Self.line(meter), usage.nearLimit.map(Self.line)].compactMap { $0 }.joined(separator: "\n")
+                label = "Usaige, " + tip.replacingOccurrences(of: "\n", with: ", ")
+            }
             button.setAccessibilityLabel(label)
-            button.toolTip = label.replacingOccurrences(of: "Usaige, usage", with: "Used")
+            button.toolTip = tip
         } else {
             let gauge = NSImage(systemSymbolName: "gauge.with.dots.needle.50percent", accessibilityDescription: "Usaige")
             gauge?.isTemplate = true
             button.image = gauge
         }
     }
+
+    /// "Weekly 96%, resets in 1d 6h"
+    private static func line(_ meter: StoredMeter) -> String {
+        var text = "\(meter.label) \(meter.usedPercent.map { UsageFormat.percent($0) } ?? "–")"
+        if let reset = meter.resetsAt { text += ", resets in \(UsageFormat.countdown(to: reset))" }
+        return text
+    }
+
+    /// For debug snapshots.
+    var button: NSStatusBarButton? { item?.button }
 
     /// Shows the popover under the menu bar item; false when the item is hidden.
     @discardableResult
@@ -237,7 +267,34 @@ final class StatusItemController: NSObject {
     #endif
 }
 
-/// The menu bar ring for the favorite provider's primary meter: the ring is the time left until the limit resets
+/// The dot on the menu bar ring while another limit than the user's main metric is at 80 % (amber) or 95 % (red).
+/// A view on top of the button, because the ring is a template image and template images have no colour.
+final class LimitDot: NSView {
+    private static let size: CGFloat = 6
+    private var color = NSColor.clear
+
+    func show(_ percent: Double?, on button: NSStatusBarButton) {
+        guard let percent else { return removeFromSuperview() }
+        color = percent >= 95 ? .systemRed : .systemOrange
+        if superview !== button { button.addSubview(self) }
+        // The ring is 18 pt, centred: the dot sits on its top right.
+        let up: CGFloat = button.isFlipped ? -1 : 1
+        frame = NSRect(x: button.bounds.midX + 7 - Self.size / 2, y: button.bounds.midY + up * 6.5 - Self.size / 2,
+                       width: Self.size, height: Self.size)
+        autoresizingMask = [.minXMargin, .maxXMargin, .minYMargin, .maxYMargin]
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        color.setFill()
+        NSBezierPath(ovalIn: bounds).fill()
+    }
+
+    /// Clicks go to the button.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// The menu bar ring for the favorite account's main metric: the ring is the time left until the limit resets
 /// (full right after a reset, empty at the reset), the number is the usage percent.
 /// Without a known window the ring falls back to the usage percent.
 /// Rendered to a template image so it follows the menu bar's light/dark look.
@@ -288,6 +345,26 @@ enum Snapshot {
                 }
             }
         }
+    }
+
+    /// The account sheets, each on its own.
+    static func writeSheets(_ model: AppModel, to dir: URL) {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func sheet(_ name: String, _ view: some View) {
+            let host = NSHostingView(rootView: view.environmentObject(model).background(.background))
+            let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.setContentSize(host.fittingSize)
+            window.layoutIfNeeded()
+            save(host, to: dir.appendingPathComponent("\(name).png"))
+        }
+        sheet("add", AddAccountSheet(provider: .anthropic, name: "Side project"))
+        sheet("add-taken", AddAccountSheet(provider: .anthropic, name: "work"))
+        sheet("add-key", AddAccountSheet(provider: .openaiAPI, name: "Agency"))
+        sheet("same", AddAccountSheet(provider: .anthropic, name: "Work", same: .init(email: "you@example.com", existing: "Personal")))
+        sheet("rename", RenameSheet(id: AccountID(.anthropic), name: "Personal"))
+        for state in model.states where state.id.isAdded { sheet("remove-\(state.provider.rawValue)", RemoveAccountSheet(state: state)) }
     }
 
     static func save(_ view: NSView?, to url: URL) {

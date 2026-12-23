@@ -30,7 +30,7 @@ function h(tag, props = {}, ...children) {
     else if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
     else el.setAttribute(key, value === true ? "" : value);
   }
-  for (const child of children.flat()) {
+  for (const child of children.flat(Infinity)) {
     if (child === null || child === undefined || child === false) continue;
     el.append(child instanceof Node ? child : document.createTextNode(String(child)));
   }
@@ -138,16 +138,43 @@ function level(value) {
 /** Pay-as-you-go providers lead with money spent; plans lead with the meter that matters most. */
 const PAY_AS_YOU_GO = new Set(["openrouter", "claude_api", "openai_api", "deepseek", "xai", "higgsfield"]);
 
-function primaryMeter(usage) {
+/** Automatic: the meter that matters most. */
+function automaticMeter(usage) {
   if (PAY_AS_YOU_GO.has(usage.provider)) return usage.meters[0] ?? null;
   return usage.meters.find((m) => m.usedPercent != null) ?? usage.meters[0] ?? null;
 }
 
-/** The meter nearest its limit (the popover's one-line rows). */
-function closestToLimit(usage) {
-  const withPercent = usage.meters.filter((m) => m.usedPercent != null);
-  if (!withPercent.length) return primaryMeter(usage);
-  return withPercent.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
+/** The meter the user chose as the main one; null on Automatic. */
+function chosenMeter(p) {
+  return p.metric == null ? null : p.usage?.meters.find((m) => m.id === p.metric) ?? null;
+}
+
+/** The account's main metric (ring, folded card). */
+function primaryMeter(p) {
+  return chosenMeter(p) ?? automaticMeter(p.usage);
+}
+
+/** The meter nearest its limit; null when none has a percent. */
+function fullest(meters) {
+  const withPercent = meters.filter((m) => m.usedPercent != null);
+  return withPercent.length ? withPercent.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a)) : null;
+}
+
+/** For the popover's one-line rows: the chosen meter; on Automatic the one nearest its limit. */
+function rowMeter(p) {
+  return chosenMeter(p) ?? fullest(p.usage.meters) ?? automaticMeter(p.usage);
+}
+
+/** With a chosen meter: the fullest of the others, once it reaches the first alert level (80 %). */
+function nearLimit(p) {
+  const chosen = chosenMeter(p);
+  const other = chosen && fullest(p.usage.meters.filter((m) => m.id !== chosen.id));
+  return other && other.usedPercent >= 80 ? other : null;
+}
+
+/** "Claude", or "Claude Work" with the account's name in grey. */
+function accountTitle(p) {
+  return [p.name, p.accountName ? h("span", { class: "account" }, ` ${p.accountName}`) : null];
 }
 
 /** Whether a meter's headline is money or a count rather than a percent. */

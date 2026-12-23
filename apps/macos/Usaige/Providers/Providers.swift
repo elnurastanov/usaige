@@ -3,17 +3,26 @@ import CryptoKit
 import Foundation
 import SystemConfiguration
 
-/// A provider Usaige can show usage for.
+/// One account of a provider Usaige can show usage for.
 ///
 /// Rules (SPEC §5): Usaige never signs in as another app and never reads other apps' credentials.
 @MainActor
 protocol UsageProvider: AnyObject {
-    var id: ProviderID { get }
+    var id: AccountID { get }
     /// Connects the provider (may open the browser) and returns when it is ready to read usage.
     func signIn() async throws
     func fetch() async throws -> UsageSnapshot
-    /// Forgets what Usaige stored for this provider. The provider account itself is untouched.
+    /// Forgets what Usaige stored for this account. The provider account itself is untouched.
     func signOut()
+    /// Who is signed in, to notice the same account being added twice. Compared in memory only; nil when unknown.
+    func identity() async -> String?
+    /// Undoes an added account: forgets its key, or signs its CLI out and deletes the folder Usaige made for it.
+    /// Does nothing to a provider's first account beyond `signOut`.
+    func remove() async
+}
+
+extension UsageProvider {
+    func remove() async { signOut() }
 }
 
 enum SignInError: LocalizedError {
@@ -80,15 +89,22 @@ func withTimeout<T: Sendable>(
 /// Usaige only runs `claude`; it never reads Claude's credentials.
 @MainActor
 final class ClaudeProvider: UsageProvider {
-    let id = ProviderID.anthropic
+    let id: AccountID
+    private let account: CLIAccount
+
+    init(_ id: AccountID) {
+        self.id = id
+        account = CLIAccount(id)
+    }
 
     /// Signed in already → done. Otherwise runs Claude Code's own `claude auth login`, which opens the browser.
     func signIn() async throws {
         let claude = try await ClaudeCode.executable()
-        if await ClaudeCode.isSignedIn(claude) { return }
+        try account.prepare()
+        if await isSignedIn(claude) { return }
         // Keep stdin open: Claude Code can also ask for a pasted code there.
-        _ = try await Command.run(claude, claudeCodeLoginArgs(), input: "", timeout: 300)
-        guard await ClaudeCode.isSignedIn(claude) else {
+        _ = try await Command.run(claude, claudeCodeLoginArgs(), input: "", environment: account.environment, timeout: 300)
+        guard await isSignedIn(claude) else {
             throw SignInError.notCompleted("Claude Code sign-in wasn't completed.")
         }
     }
@@ -98,13 +114,13 @@ final class ClaudeProvider: UsageProvider {
         do {
             let result = try await Command.run(
                 claude, claudeCodeUsageArgs(), input: claudeCodeUsageInput(),
-                workingDirectory: ClaudeCode.workingDirectory, timeout: 45,
+                workingDirectory: ClaudeCode.workingDirectory, environment: account.environment, timeout: 45,
                 isDone: { claudeCodeUsageComplete(stdout: $0) }
             )
             return try claudeCodeParseUsage(stdout: result.stdout)
         } catch {
             // No answer: say "signed out" when that is the reason.
-            if await !ClaudeCode.isSignedIn(claude) {
+            if await !isSignedIn(claude) {
                 throw CoreError.SignInRequired(message: "Claude Code is signed out. Click Connect to sign in.")
             }
             throw error
@@ -113,6 +129,62 @@ final class ClaudeProvider: UsageProvider {
 
     /// Nothing to forget: Usaige stores no Claude credentials. Claude Code stays signed in.
     func signOut() {}
+
+    func identity() async -> String? {
+        guard let claude = try? await ClaudeCode.executable(), let result = await status(claude) else { return nil }
+        return claudeCodeIdentity(stdout: result.stdout)
+    }
+
+    func remove() async {
+        await account.remove { [account] in
+            guard let claude = try? await ClaudeCode.executable() else { return }
+            _ = try? await Command.run(claude, claudeCodeLogoutArgs(), environment: account.environment, timeout: 30)
+        }
+    }
+
+    private func isSignedIn(_ claude: URL) async -> Bool {
+        guard let result = await status(claude) else { return false }
+        return claudeCodeParseAuthStatus(exitCode: result.exitCode, stdout: result.stdout)
+    }
+
+    private func status(_ claude: URL) async -> Command.Result? {
+        try? await Command.run(claude, claudeCodeStatusArgs(), environment: account.environment, timeout: 30)
+    }
+}
+
+/// Where a CLI keeps the sign-in of one account: its own usual place for a provider's first account, a folder
+/// Usaige makes for an added one.
+@MainActor
+struct CLIAccount {
+    let folder: URL?
+    /// nil: the app's own environment, so the CLI uses the sign-in the user has in the terminal.
+    let environment: [String: String]?
+
+    init(_ id: AccountID) {
+        guard id.isAdded else {
+            folder = nil
+            environment = nil
+            return
+        }
+        let folder = SharedStore.accountFolder(id)
+        self.folder = folder
+        environment = cliAccountEnv(provider: id.provider.rawValue, folder: folder.path)
+            .reduce(into: Command.childEnvironment) { $0[$1.name] = $1.value }
+    }
+
+    /// Creates the folder (owner-only).
+    func prepare() throws {
+        guard let folder else { return }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+    }
+
+    /// Runs the CLI's own sign-out for the folder, then deletes it. Never touches the sign-in in the terminal.
+    func remove(signOut: () async -> Void) async {
+        guard let folder, FileManager.default.fileExists(atPath: folder.path) else { return }
+        await signOut()
+        try? FileManager.default.removeItem(at: folder)
+    }
 }
 
 /// Finding and talking to the user's `claude` program.
@@ -123,11 +195,6 @@ enum ClaudeCode {
     @MainActor
     static func executable() async throws -> URL {
         try await CLI.find("claude", missing: "Claude Code isn't installed. Install it from claude.com/claude-code, then click Connect.")
-    }
-
-    static func isSignedIn(_ claude: URL) async -> Bool {
-        guard let result = try? await Command.run(claude, claudeCodeStatusArgs(), timeout: 30) else { return false }
-        return claudeCodeParseAuthStatus(exitCode: result.exitCode, stdout: result.stdout)
     }
 }
 
@@ -180,13 +247,21 @@ enum CLI {
 /// ChatGPT plan limits from the user's own Codex CLI (`codex app-server`), which keeps its own sign-in.
 @MainActor
 final class CodexProvider: UsageProvider {
-    let id = ProviderID.codex
+    let id: AccountID
+    private let account: CLIAccount
     private static let missing = "Codex isn't installed. Install the Codex CLI, then click Connect."
+
+    init(_ id: AccountID) {
+        self.id = id
+        account = CLIAccount(id)
+    }
 
     func signIn() async throws {
         let codex = try await CLI.find("codex", missing: Self.missing)
+        try account.prepare()
         if await isSignedIn(codex) { return }
-        _ = try await Command.run(codex, codexLoginArgs(), input: "", workingDirectory: CLI.emptyFolder("Usaige-codex"), timeout: 300)
+        _ = try await Command.run(codex, codexLoginArgs(), input: "", workingDirectory: CLI.emptyFolder("Usaige-codex"),
+                                  environment: account.environment, timeout: 300)
         guard await isSignedIn(codex) else { throw SignInError.notCompleted("Codex sign-in wasn't completed.") }
     }
 
@@ -196,7 +271,7 @@ final class CodexProvider: UsageProvider {
         do {
             let result = try await Command.run(
                 codex, codexUsageArgs(), input: codexUsageInput(version: version),
-                workingDirectory: CLI.emptyFolder("Usaige-codex"), timeout: 45,
+                workingDirectory: CLI.emptyFolder("Usaige-codex"), environment: account.environment, timeout: 45,
                 isDone: { codexUsageComplete(stdout: $0) }
             )
             return try codexParseUsage(stdout: result.stdout)
@@ -209,12 +284,26 @@ final class CodexProvider: UsageProvider {
     }
 
     private func isSignedIn(_ codex: URL) async -> Bool {
-        guard let r = try? await Command.run(codex, codexStatusArgs(), includeErrors: true, timeout: 30) else { return false }
+        guard let r = try? await Command.run(codex, codexStatusArgs(), environment: account.environment,
+                                             includeErrors: true, timeout: 30) else { return false }
         return codexParseLoginStatus(exitCode: r.exitCode, output: r.stdout)
     }
 
     /// Nothing to forget: Codex keeps its own sign-in.
     func signOut() {}
+
+    /// Codex names the account only in its usage answer. The plan tells a personal plan from a team one.
+    func identity() async -> String? {
+        guard let s = try? await fetch(), let email = s.account else { return nil }
+        return "\(email.lowercased())|\(s.plan ?? "")"
+    }
+
+    func remove() async {
+        await account.remove { [account] in
+            guard let codex = try? await CLI.find("codex", missing: Self.missing) else { return }
+            _ = try? await Command.run(codex, codexLogoutArgs(), environment: account.environment, timeout: 30)
+        }
+    }
 }
 
 // MARK: - Gemini (through the user's Antigravity CLI)
@@ -222,7 +311,7 @@ final class CodexProvider: UsageProvider {
 /// Google AI plan quotas from the user's own Antigravity CLI (`agy usage --json`), which keeps its own sign-in.
 @MainActor
 final class GeminiProvider: UsageProvider {
-    let id = ProviderID.gemini
+    let id = AccountID(.gemini)
     private static let missing = "Antigravity CLI isn't installed. Install it (1.5.22 or later) and sign in with Google, then click Connect."
 
     /// Antigravity's sign-in happens in the CLI itself; Connect checks that it answers.
@@ -236,15 +325,19 @@ final class GeminiProvider: UsageProvider {
     }
 
     func signOut() {}
+
+    /// One account only (core `provider_allows_accounts`).
+    func identity() async -> String? { nil }
 }
 
 // MARK: - Pasted keys (Claude API, OpenAI API, OpenRouter, Copilot, DeepSeek, xAI, ElevenLabs, Higgsfield)
 
 /// Providers read with a key the user pastes into Usaige. The key is Usaige's own copy, in the Keychain
-/// (service `app.usaige`, account = provider id); Usaige never reads other apps' keys.
+/// (account = the account key); Usaige never reads other apps' keys.
 @MainActor
 final class KeyProvider: UsageProvider {
-    let id: ProviderID
+    let id: AccountID
+    private var provider: ProviderID { id.provider }
     /// The user's monthly budget in cents (Claude API, OpenAI API, Copilot's allowance).
     var budgetCents: () -> Double?
 
@@ -254,35 +347,35 @@ final class KeyProvider: UsageProvider {
         var login: String?
     }
 
-    init(id: ProviderID, budgetCents: @escaping () -> Double?) {
+    init(id: AccountID, budgetCents: @escaping () -> Double?) {
         self.id = id
         self.budgetCents = budgetCents
     }
 
-    var hasKey: Bool { SecretStore.exists(account: id.rawValue) }
+    var hasKey: Bool { SecretStore.exists(account: id.key) }
 
     func signIn() async throws {
-        throw SignInError.notCompleted("Paste a key to connect \(id.displayName).")
+        throw SignInError.notCompleted("Paste a key to connect \(provider.displayName).")
     }
 
     /// Checks the key by reading usage with it, then keeps it.
     func connect(key: String) async throws -> UsageSnapshot {
         var stored = StoredKey(key: key.trimmingCharacters(in: .whitespacesAndNewlines))
         let snapshot = try await fetch(with: &stored)
-        try SecretStore.save(stored, account: id.rawValue, label: "Usaige – \(id.displayName) key")
+        try SecretStore.save(stored, account: id.key, label: "Usaige – \(provider.displayName) key")
         return snapshot
     }
 
     func fetch() async throws -> UsageSnapshot {
-        guard var stored = SecretStore.load(StoredKey.self, account: id.rawValue) else {
-            throw CoreError.SignInRequired(message: "\(id.displayName) isn't connected. Click Connect.")
+        guard var stored = SecretStore.load(StoredKey.self, account: id.key) else {
+            throw CoreError.SignInRequired(message: "\(provider.displayName) isn't connected. Click Connect.")
         }
         return try await fetch(with: &stored)
     }
 
     private func fetch(with stored: inout StoredKey) async throws -> UsageSnapshot {
         let key = stored.key
-        switch id {
+        switch provider {
         case .openrouter:
             let r = await HTTP.send(openrouterKeyRequest(apiKey: key))
             return try openrouterParseKey(status: r.status, body: r.body)
@@ -315,21 +408,21 @@ final class KeyProvider: UsageProvider {
                 page = parsed.nextPage
                 if page == nil { break }
             }
-            return spendSnapshot(provider: id.rawValue, plan: "API", days: days, budgetCents: budgetCents())
+            return spendSnapshot(provider: provider.rawValue, plan: "API", days: days, budgetCents: budgetCents())
         case .claudeAPI, .openaiAPI:
             var days: [DailyCost] = []
             var page: String?
             for _ in 0..<5 {
-                let request = id == .claudeAPI ? claudeApiCostRequest(adminKey: key, page: page)
+                let request = provider == .claudeAPI ? claudeApiCostRequest(adminKey: key, page: page)
                                                : openaiApiCostRequest(adminKey: key, page: page)
                 let r = await HTTP.send(request)
-                let parsed = id == .claudeAPI ? try claudeApiParseCost(status: r.status, body: r.body)
+                let parsed = provider == .claudeAPI ? try claudeApiParseCost(status: r.status, body: r.body)
                                               : try openaiApiParseCost(status: r.status, body: r.body)
                 days += parsed.days
                 page = parsed.nextPage
                 if page == nil { break }
             }
-            return spendSnapshot(provider: id.rawValue, plan: "Admin key", days: days, budgetCents: budgetCents())
+            return spendSnapshot(provider: provider.rawValue, plan: "Admin key", days: days, budgetCents: budgetCents())
         case .copilot:
             if stored.login == nil {
                 let r = await HTTP.send(copilotUserRequest(token: key))
@@ -338,12 +431,17 @@ final class KeyProvider: UsageProvider {
             let r = await HTTP.send(try copilotUsageRequest(token: key, login: stored.login ?? ""))
             return try copilotParseUsage(status: r.status, body: r.body, allowanceCents: budgetCents())
         default:
-            throw SignInError.notCompleted("\(id.displayName) doesn't use a key.")
+            throw SignInError.notCompleted("\(provider.displayName) doesn't use a key.")
         }
     }
 
     /// Forgets Usaige's copy of the key. The key itself stays valid until it is deleted at the provider.
-    func signOut() { SecretStore.delete(account: id.rawValue) }
+    func signOut() { SecretStore.delete(account: id.key) }
+
+    /// Copilot and xAI: the login or team, which two different keys can share. Others: the key itself.
+    func identity() async -> String? {
+        SecretStore.load(StoredKey.self, account: id.key).map { $0.login?.lowercased() ?? $0.key }
+    }
 }
 
 // MARK: - Cursor (Cursor's SDK login → Usaige's own API key)
@@ -352,8 +450,7 @@ final class KeyProvider: UsageProvider {
 /// login creates an API key named "Usaige (<Mac name>)", visible and revocable in the Cursor dashboard.
 @MainActor
 final class CursorProvider: UsageProvider {
-    let id = ProviderID.cursor
-    private static let account = "cursor"
+    let id: AccountID
     /// Cursor's SDK default.
     private static let keyLifetime: TimeInterval = 90 * 24 * 3600
 
@@ -363,7 +460,7 @@ final class CursorProvider: UsageProvider {
         var email: String?
     }
 
-    static var hasKey: Bool { SecretStore.exists(account: account) }
+    init(_ id: AccountID) { self.id = id }
 
     func signIn() async throws {
         let pkce = PKCE()
@@ -393,12 +490,12 @@ final class CursorProvider: UsageProvider {
         let me = await HTTP.send(cursorMeRequest(token: sessionToken!))
         try SecretStore.save(
             StoredKey(apiKey: apiKey, expiresAt: expiresAt, email: cursorParseMe(status: me.status, body: me.body)),
-            account: Self.account, label: "Usaige – Cursor API key"
+            account: id.key, label: "Usaige – Cursor API key"
         )
     }
 
     func fetch() async throws -> UsageSnapshot {
-        guard let key = SecretStore.load(StoredKey.self, account: Self.account) else {
+        guard let key = SecretStore.load(StoredKey.self, account: id.key) else {
             throw CoreError.SignInRequired(message: "Cursor isn't connected. Click Connect.")
         }
         let exchange = await HTTP.send(cursorExchangeRequest(apiKey: key.apiKey))
@@ -412,7 +509,9 @@ final class CursorProvider: UsageProvider {
     }
 
     /// Forgets the key locally. It stays listed in the Cursor dashboard until it expires or is deleted there.
-    func signOut() { SecretStore.delete(account: Self.account) }
+    func signOut() { SecretStore.delete(account: id.key) }
+
+    func identity() async -> String? { SecretStore.load(StoredKey.self, account: id.key)?.email?.lowercased() }
 }
 
 /// PKCE (RFC 7636) verifier and S256 challenge, new for every sign-in.

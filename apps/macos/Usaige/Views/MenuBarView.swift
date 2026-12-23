@@ -3,8 +3,8 @@ import SwiftUI
 /// The dropdown under the menu bar icon: usage grouped by provider.
 struct MenuBarView: View {
     @EnvironmentObject private var model: AppModel
-    /// Opens the window at a provider's card (a click on a one-line row).
-    var openProvider: (ProviderID) -> Void = { _ in }
+    /// Opens the window at an account's card (a click on a one-line row).
+    var openProvider: (AccountID) -> Void = { _ in }
 
     /// At most 520 pt or 70 % of the screen; past that only the list scrolls.
     private var maxListHeight: CGFloat {
@@ -79,37 +79,43 @@ struct MenuBarView: View {
     }
 }
 
-/// One line for a provider that isn't the favorite: logo, name, a bar and the value of the meter closest to its
-/// limit, with that meter's name when it isn't the provider's usual one.
+/// One line for an account that isn't the favorite: logo, name, a bar and the value of its main metric. On Automatic
+/// that is the meter closest to its limit, with that meter's name when it isn't the usual one. With a metric the user
+/// chose, another limit at 80 % or more is named under it.
 private struct CompactRow: View {
     var state: AppModel.ProviderState
     var open: () -> Void
 
     var body: some View {
-        let meter = state.usage?.closestToLimit
+        let meter = state.usage?.rowMeter
         let unusual = meter != nil && meter?.id != state.usage?.primaryMeter?.id
+        let near = state.usage?.nearLimit
         Button(action: open) {
             VStack(spacing: 0) {
                 Divider()
                 HStack(spacing: 8) {
-                    ProviderIcon(provider: state.id, size: 14).foregroundStyle(state.id.brandColor)
+                    ProviderIcon(provider: state.provider, size: 14).foregroundStyle(state.provider.brandColor)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(state.id.displayName).lineLimit(1)
-                        if unusual, let meter {
+                        AccountTitle(provider: state.provider, name: state.name).lineLimit(1)
+                        if let near {
+                            Text("\(near.label) \(UsageFormat.value(of: near, provider: state.provider))")
+                                .font(.caption2.weight(.medium)).lineLimit(1)
+                                .foregroundStyle(Color.usage(near.usedPercent, tint: state.provider.brandColor))
+                        } else if unusual, let meter {
                             Text(meter.label).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
-                    .frame(width: 92, alignment: .leading)
+                    .frame(width: 116, alignment: .leading)
                     if state.error != nil && meter == nil {
                         Label("Needs attention", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption).foregroundStyle(.orange)
                         Spacer()
                     } else {
-                        UsageBar(percent: meter?.usedPercent, tint: state.id.brandColor, height: 5)
-                        Text(meter.map { UsageFormat.value(of: $0, provider: state.id) } ?? "–")
+                        UsageBar(percent: meter?.usedPercent, tint: state.provider.brandColor, height: 5)
+                        Text(meter.map { UsageFormat.value(of: $0, provider: state.provider) } ?? "–")
                             .font(.callout.weight(.semibold).monospacedDigit())
                             .foregroundStyle(meter?.usedPercent == nil ? AnyShapeStyle(.primary)
-                                             : AnyShapeStyle(Color.usage(meter?.usedPercent, tint: state.id.brandColor)))
+                                             : AnyShapeStyle(Color.usage(meter?.usedPercent, tint: state.provider.brandColor)))
                             .lineLimit(1)
                             .fixedSize()
                             .frame(minWidth: 62, alignment: .trailing)
@@ -124,7 +130,7 @@ private struct CompactRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Open \(state.id.displayName) in Usaige")
+        .help("Open \(state.title) in Usaige")
     }
 }
 
@@ -145,14 +151,14 @@ private struct ProviderSection: View {
                         Text("\(alert)% alert sent").font(.caption2).foregroundStyle(Color.usageAmber).fixedSize()
                     }
                 }
-                ForEach(usage.meters) { MeterRow(meter: $0, provider: usage.provider, tint: usage.provider.brandColor) }
+                ForEach(usage.orderedMeters) { MeterRow(meter: $0, provider: usage.provider, tint: usage.provider.brandColor) }
                 if usage.meters.isEmpty {
                     Text("No limits reported for this plan.").font(.caption).foregroundStyle(.secondary)
                 }
             } else {
                 HStack(spacing: 6) {
-                    ProviderIcon(provider: state.id, size: 14).foregroundStyle(state.id.brandColor)
-                    Text(state.id.displayName).font(.headline)
+                    ProviderIcon(provider: state.provider, size: 14).foregroundStyle(state.provider.brandColor)
+                    AccountTitle(provider: state.provider, name: state.name).font(.headline)
                     Spacer()
                     if state.busy { ProgressView().controlSize(.small) }
                 }

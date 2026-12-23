@@ -25,6 +25,17 @@ Switch on **Open at login** at the top of the Usaige window. Usaige then starts 
 tray only). On macOS it appears in System Settings → General → Login Items, where you can also turn it off. On
 Windows it is in Settings → Apps → Startup. On Linux it is a file in `~/.config/autostart/`.
 
+### Can I add two accounts of the same provider?
+Yes, for every provider except Gemini. Click **Add account** on the provider's card, name the account and sign in, or
+paste its key. A second Claude or Codex account is signed in by Claude Code or Codex in a separate folder, so the
+account in your terminal stays as it is. If your browser is still signed in to the first account, switch accounts
+there before you continue. Click an account's name to rename it.
+
+### Can the menu bar show my weekly limit instead of the 5-hour one?
+Yes. Click any limit on a card to make it the main one: it moves into the ring, the menu bar or tray icon and the
+small widget. The × on **Main** goes back to automatic. If another limit reaches 80%, a small dot on the icon tells you,
+and alerts still cover every limit.
+
 ### How do I get new versions?
 With **Check for updates** on (the default), Usaige asks GitHub once a day whether a newer release exists. When
 one does, a button at the top of the window opens its release page. Usaige never downloads or installs anything
@@ -52,4 +63,4 @@ Nothing else. There is no Usaige server, no account and no analytics. Keys you p
 ### Where is my data stored?
 Usage readings and settings stay on your computer: `~/Library/Application Support/Usaige` and the app's
 preferences on macOS, `%LOCALAPPDATA%\app.usaige` on Windows, `~/.config/usaige` on Linux. Disconnect forgets Usaige's copy
-of a key.
+of a key. For a Claude or Codex account you added, it also signs that account out and deletes its folder.

@@ -33,6 +33,12 @@ pub fn codex_login_args() -> Vec<String> {
     vec!["login".into()]
 }
 
+/// Signs Codex out. Usaige runs this only in the folder of an account it added.
+#[uniffi::export]
+pub fn codex_logout_args() -> Vec<String> {
+    vec!["logout".into()]
+}
+
 /// `codex login status` exits 0 when signed in (with ChatGPT or an API key; the usage answer tells them apart).
 #[uniffi::export]
 pub fn codex_parse_login_status(exit_code: i32, output: String) -> bool {

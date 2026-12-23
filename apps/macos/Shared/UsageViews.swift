@@ -155,8 +155,9 @@ struct ProviderHeader: View {
         HStack(spacing: 6) {
             ProviderIcon(provider: usage.provider, size: compact ? 11 : 14)
                 .foregroundStyle(usage.provider.brandColor)
-            Text(usage.provider.displayName)
+            AccountTitle(provider: usage.provider, name: usage.name)
                 .font((compact ? Font.caption : .headline).weight(.semibold))
+                .lineLimit(1)
             if let plan = usage.plan {
                 Text(plan)
                     .font(.caption2.weight(.medium))
@@ -165,6 +166,20 @@ struct ProviderHeader: View {
                     .background(.quaternary, in: Capsule())
             }
             if fillsWidth { Spacer(minLength: 0) }
+        }
+    }
+}
+
+/// "Claude", or "Claude Work" with the account's name in grey.
+struct AccountTitle: View {
+    var provider: ProviderID
+    var name: String?
+
+    var body: some View {
+        if let name {
+            Text("\(Text(provider.displayName)) \(Text(name).fontWeight(.regular).foregroundStyle(.secondary))")
+        } else {
+            Text(provider.displayName)
         }
     }
 }
@@ -220,6 +235,8 @@ struct PrimaryMeterView: View {
     var usage: StoredProviderUsage
     var ringSize: CGFloat = 64
     var now: Date = .now
+    /// Back to Automatic; shown as "Main ×" while the user's own choice is in the ring.
+    var clearChoice: (() -> Void)? = nil
 
     var body: some View {
         if let meter = usage.primaryMeter {
@@ -238,6 +255,22 @@ struct PrimaryMeterView: View {
                     if let reset = meter.resetsAt {
                         Text("resets in \(UsageFormat.countdown(to: reset, from: now))")
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    if usage.chosenMeter != nil, let clearChoice {
+                        Button(action: clearChoice) {
+                            HStack(spacing: 3) {
+                                Text("Main")
+                                Image(systemName: "xmark").font(.system(size: 7, weight: .bold))
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(usage.provider.brandColor.opacity(0.12), in: Capsule())
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .help("Your main metric. Click to go back to automatic.")
+                        .accessibilityLabel("Main metric. Click to go back to automatic")
                     }
                 }
             }

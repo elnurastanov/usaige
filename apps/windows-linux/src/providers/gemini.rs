@@ -24,6 +24,7 @@ pub async fn fetch() -> Result<UsageSnapshot, ProviderError> {
         args: &antigravity_usage_args(),
         input: None,
         working_dir: Some(&cli::empty_folder("usaige-agy")),
+        env: &[],
         timeout: Duration::from_secs(45),
         is_done: None,
         include_errors: true,

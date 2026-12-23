@@ -1,10 +1,11 @@
 import Foundation
 import Security
 
-/// Usaige's own secrets in the Keychain (service `app.usaige`). Today: the Cursor API key Usaige created.
+/// Usaige's own secrets in the Keychain: the Cursor API keys Usaige created and the keys the user pasted, one item per
+/// account (service `app.usaige`; debug builds have their own, `app.usaige.debug`).
 /// Usaige never reads other apps' Keychain items.
 enum SecretStore {
-    private static let service = "app.usaige"
+    private static let service = Bundle.main.bundleIdentifier ?? "app.usaige"
 
     static func load<T: Decodable>(_ type: T.Type, account: String) -> T? {
         var query = base(account)

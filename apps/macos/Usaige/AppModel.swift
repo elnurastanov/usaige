@@ -9,40 +9,57 @@ private let log = Logger(subsystem: "app.usaige", category: "providers")
 /// Everything the windows, menu bar and widget show. Main-actor only.
 @MainActor
 final class AppModel: ObservableObject {
+    /// One account's card.
     struct ProviderState: Identifiable {
-        var id: ProviderID
+        var id: AccountID
+        /// The user's name for the account; nil shows just the provider.
+        var name: String?
         var connected = false
         /// Waiting for the user to finish signing in in the browser.
         var signingIn = false
         var usage: StoredProviderUsage?
         var error: String?
         var busy = false
+
+        var provider: ProviderID { id.provider }
+        /// "Claude", or "Claude Work".
+        var title: String { [provider.displayName, name].compactMap { $0 }.joined(separator: " ") }
+    }
+
+    /// The user signed in to (or pasted the key of) an account that is already here.
+    struct SameAccount: Error {
+        /// The email, when the provider reports it.
+        var email: String?
+        /// The name of the account it already is.
+        var existing: String
     }
 
     @Published private(set) var states: [ProviderState]
     @Published private(set) var lastRefresh: Date?
     @Published private(set) var isRefreshing = false
-    /// The starred provider (menu bar ring, small widget). Falls back to the first connected provider.
-    @Published private(set) var favorite: ProviderID?
-    /// Usage alerts at 80 / 95 % (SPEC §3.5): the global switch, sound at 95 %, and each provider's own switch.
+    /// The starred account (menu bar ring, small widget). Falls back to the first connected account.
+    @Published private(set) var favorite: AccountID?
+    /// Usage alerts at 80 / 95 % (SPEC §3.5): the global switch, sound at 95 %, and each account's own switch.
     @Published private(set) var alertsEnabled: Bool
     @Published private(set) var alertSound: Bool
-    @Published private(set) var providerAlerts: [ProviderID: Bool]
+    @Published private(set) var providerAlerts: [AccountID: Bool]
     /// Monthly budgets in cents (Claude API, OpenAI API, Copilot's allowance). The user's own, kept on this Mac.
-    @Published private(set) var budgets: [ProviderID: Double]
-    /// The latest alert per provider still in its window: level and when it fired (shown on the card).
-    @Published private(set) var lastAlerts: [ProviderID: (level: UInt8, at: Date)] = [:]
+    @Published private(set) var budgets: [AccountID: Double]
+    /// The meter the user chose as main, per account; missing is Automatic.
+    @Published private(set) var mainMeters: [AccountID: String]
+    /// The latest alert per account still in its window: level and when it fired (shown on the card).
+    @Published private(set) var lastAlerts: [AccountID: (level: UInt8, at: Date)] = [:]
     /// "Check for updates" (once a day, GitHub releases) and what it found.
     @Published private(set) var checkForUpdates: Bool
     @Published private(set) var availableUpdate: UpdateInfo?
     /// Asks the window to scroll to a provider's card (a click on its row in the popover).
-    @Published var focusedProvider: ProviderID?
+    @Published var focusedProvider: AccountID?
 
     /// Demo mode (`--demo` or `USAIGE_DEMO=1`): every provider shows fixture data; nothing is fetched or stored.
     let isDemo: Bool
 
-    private var providers: [ProviderID: UsageProvider] = [:]
-    private var signInTasks: [ProviderID: Task<Void, Never>] = [:]
+    private var providers: [AccountID: UsageProvider] = [:]
+    private var signInTasks: [AccountID: Task<Void, Never>] = [:]
     private let defaults = UserDefaults.standard
     private var timer: Timer?
     private var alertMarks: [AlertMark]
@@ -70,12 +87,20 @@ final class AppModel: ObservableObject {
             availableUpdate = UpdateInfo(version: version, url: "https://github.com/elnurastanov/usaige/releases/latest")
         }
         #endif
-        providerAlerts = Dictionary(uniqueKeysWithValues: ProviderID.allCases.map {
-            ($0, d.object(forKey: "alerts.\($0.rawValue)") as? Bool ?? true)
+        // Every provider's first account, each followed by the ones the user added.
+        let added = isDemo ? [AccountID(key: "anthropic-demo"), AccountID(key: "openai_api-demo")].compactMap { $0 }
+                           : (d.stringArray(forKey: "accounts") ?? []).compactMap(AccountID.init(key:))
+        let ids = ProviderID.allCases.flatMap { p in [AccountID(p)] + added.filter { $0.provider == p && $0.isAdded } }
+        providerAlerts = Dictionary(uniqueKeysWithValues: ids.map {
+            ($0, d.object(forKey: "alerts.\($0.key)") as? Bool ?? true)
         })
-        budgets = Dictionary(uniqueKeysWithValues: ProviderID.allCases.compactMap { id in
-            (d.object(forKey: "budget.\(id.rawValue)") as? Double).map { (id, $0) }
+        budgets = Dictionary(uniqueKeysWithValues: ids.compactMap { id in
+            (d.object(forKey: "budget.\(id.key)") as? Double).map { (id, $0) }
         })
+        let metrics = isDemo ? [:] : Dictionary(uniqueKeysWithValues: ids.compactMap { id in
+            d.string(forKey: "metric.\(id.key)").map { (id, $0) }
+        })
+        mainMeters = metrics
         // The demo starts with no alerts sent, so its sample meters fire real notifications once.
         alertMarks = isDemo ? [] : (d.data(forKey: "alerts.marks")).flatMap { try? JSONDecoder().decode([StoredMark].self, from: $0) }?
             .map { AlertMark(key: $0.key, level: $0.level, windowEnd: $0.windowEnd) } ?? []
@@ -83,33 +108,49 @@ final class AppModel: ObservableObject {
 
         let saved = SharedStore.load()
         let demo = isDemo
-        states = ProviderID.allCases.map { id in
-            var s = ProviderState(id: id)
+        let demoNames = ["anthropic": "Personal", "anthropic-demo": "Work", "openai_api": "Own", "openai_api-demo": "Client"]
+        states = ids.map { id in
+            var s = ProviderState(id: id, name: demo ? demoNames[id.key] : d.string(forKey: "name.\(id.key)"))
             if demo {
                 s.connected = true
             } else {
                 // Cursor and the pasted-key providers also need Usaige's key in the Keychain.
-                s.connected = UserDefaults.standard.bool(forKey: "connected.\(id.rawValue)")
-                    && (id != .cursor || CursorProvider.hasKey)
-                    && (!id.usesPastedKey || SecretStore.exists(account: id.rawValue))
-                s.usage = saved.providers.first { $0.provider == id && s.connected }
+                s.connected = d.bool(forKey: "connected.\(id.key)")
+                    && (id.provider != .cursor && !id.provider.usesPastedKey || SecretStore.exists(account: id.key))
+                s.usage = saved.providers.first { $0.accountID == id && s.connected }
+                s.usage?.name = s.name
+                s.usage?.mainMeterID = metrics[id]
                 s.error = s.usage?.error
             }
             return s
         }
         lastRefresh = demo || saved.updatedAt == .distantPast ? nil : saved.updatedAt
-        favorite = UserDefaults.standard.string(forKey: "favoriteProvider").flatMap(ProviderID.init(rawValue:))
-        providers = [.anthropic: ClaudeProvider(), .cursor: CursorProvider(), .codex: CodexProvider(),
-                     .gemini: GeminiProvider()]
-        for id in ProviderID.allCases where id.usesPastedKey {
-            providers[id] = KeyProvider(id: id) { [weak self] in self?.budgets[id] }
-        }
+        favorite = UserDefaults.standard.string(forKey: "favoriteProvider").flatMap(AccountID.init(key:))
+        for id in ids { providers[id] = makeProvider(id) }
         updateLastAlerts()
         startTimer()
         Task { await refreshAll() }
     }
 
-    func state(_ id: ProviderID) -> ProviderState { states.first { $0.id == id }! }
+    private func makeProvider(_ id: AccountID) -> UsageProvider {
+        switch id.provider {
+        case .anthropic: ClaudeProvider(id)
+        case .cursor: CursorProvider(id)
+        case .codex: CodexProvider(id)
+        case .gemini: GeminiProvider()
+        default: KeyProvider(id: id) { [weak self] in self?.budgets[id] }
+        }
+    }
+
+    /// The accounts of one provider, the first one first.
+    func accounts(of provider: ProviderID) -> [ProviderState] { states.filter { $0.provider == provider } }
+
+    /// "Add account" sits on the provider's last card once one of its accounts is connected.
+    func offersAnotherAccount(_ id: AccountID) -> Bool {
+        let accounts = accounts(of: id.provider)
+        return providerAllowsAccounts(provider: id.provider.rawValue) && accounts.last?.id == id
+            && accounts.contains(where: \.connected)
+    }
 
     var connectedProviders: [ProviderState] { states.filter(\.connected) }
 
@@ -124,11 +165,11 @@ final class AppModel: ObservableObject {
         return connectedProviders.filter { $0.id == fav } + connectedProviders.filter { $0.id != fav }
     }
 
-    func isFavorite(_ id: ProviderID) -> Bool { favoriteState?.id == id }
+    func isFavorite(_ id: AccountID) -> Bool { favoriteState?.id == id }
 
-    func setFavorite(_ id: ProviderID) {
+    func setFavorite(_ id: AccountID) {
         favorite = id
-        if !isDemo { defaults.set(id.rawValue, forKey: "favoriteProvider") }
+        if !isDemo { defaults.set(id.key, forKey: "favoriteProvider") }
         persist()
     }
 
@@ -145,48 +186,52 @@ final class AppModel: ObservableObject {
         defaults.set(on, forKey: "alerts.sound95")
     }
 
-    func setProviderAlerts(_ id: ProviderID, _ on: Bool) {
+    func setProviderAlerts(_ id: AccountID, _ on: Bool) {
         providerAlerts[id] = on
-        defaults.set(on, forKey: "alerts.\(id.rawValue)")
+        defaults.set(on, forKey: "alerts.\(id.key)")
         if on && alertsEnabled { Notifier.requestPermission() }
     }
 
     /// Alerts for a provider need both switches on.
-    func alertsOn(_ id: ProviderID) -> Bool { alertsEnabled && providerAlerts[id] != false }
+    func alertsOn(_ id: AccountID) -> Bool { alertsEnabled && providerAlerts[id] != false }
 
     /// Sets (or clears, with nil) a monthly budget in dollars and redraws the meters.
-    func setBudget(_ id: ProviderID, dollars: Double?) {
+    func setBudget(_ id: AccountID, dollars: Double?) {
         let cents = dollars.flatMap { $0 > 0 ? ($0 * 100).rounded() : nil }
         budgets[id] = cents
-        if let cents { defaults.set(cents, forKey: "budget.\(id.rawValue)") } else { defaults.removeObject(forKey: "budget.\(id.rawValue)") }
+        if let cents { defaults.set(cents, forKey: "budget.\(id.key)") } else { defaults.removeObject(forKey: "budget.\(id.key)") }
         Task { await refresh(id); persist() }
     }
 
     // MARK: Actions
 
     /// Opens the provider's sign-in page in the user's browser and waits for them to finish there.
-    func connect(_ id: ProviderID) {
-        guard signInTasks[id] == nil, !id.usesPastedKey else { return }
+    func connect(_ id: AccountID) {
+        guard signInTasks[id] == nil, !id.provider.usesPastedKey else { return }
         if isDemo {
             update(id) { $0.connected = true }
             Task { await refresh(id) }
             return
         }
+        guard let provider = provider(id) else { return }
         update(id) { $0.signingIn = true; $0.error = nil }
-        let provider = provider(id)
         signInTasks[id] = Task { [weak self] in
             do {
                 try await withTimeout(Self.signInTimeout) { try await provider.signIn() }
                 guard let self else { return }
+                if id.isAdded, let twin = await sameAccount(as: provider) {
+                    await Task { await provider.remove() }.value
+                    throw SignInError.notCompleted("That is the same account as \(twin.existing). Click Connect to try again.")
+                }
                 bringAppForward()
-                defaults.set(true, forKey: "connected.\(id.rawValue)")
+                defaults.set(true, forKey: "connected.\(id.key)")
                 update(id) { $0.signingIn = false; $0.connected = true }
                 await refresh(id)
                 lastRefresh = .now
             } catch {
                 guard let self else { return }
                 let cancelled = error is CancellationError
-                if !cancelled { log.error("\(id.rawValue, privacy: .public) sign-in failed: \(userMessage(error), privacy: .private)") }
+                if !cancelled { log.error("\(id.key, privacy: .public) sign-in failed: \(userMessage(error), privacy: .private)") }
                 update(id) { s in
                     s.signingIn = false
                     s.error = cancelled ? nil : userMessage(error)
@@ -199,11 +244,11 @@ final class AppModel: ObservableObject {
 
     /// Connects a pasted-key provider: reads usage with the key first and keeps it only when that works.
     /// Throws with a message for the sheet.
-    func connect(_ id: ProviderID, key: String, budgetDollars: Double?) async throws {
-        if id.hasBudget {
+    func connect(_ id: AccountID, key: String, budgetDollars: Double?) async throws {
+        if id.provider.hasBudget {
             let cents = budgetDollars.flatMap { $0 > 0 ? ($0 * 100).rounded() : nil }
             budgets[id] = cents
-            if let cents { defaults.set(cents, forKey: "budget.\(id.rawValue)") }
+            if let cents { defaults.set(cents, forKey: "budget.\(id.key)") }
         }
         if isDemo {
             update(id) { $0.connected = true }
@@ -212,15 +257,111 @@ final class AppModel: ObservableObject {
         }
         guard let provider = providers[id] as? KeyProvider else { return }
         let snapshot = try await provider.connect(key: key)
-        defaults.set(true, forKey: "connected.\(id.rawValue)")
+        defaults.set(true, forKey: "connected.\(id.key)")
         update(id) { s in
             s.connected = true
             s.error = nil
-            s.usage = Self.stored(snapshot)
+            s.usage = stored(snapshot, for: id)
         }
         lastRefresh = .now
         persist()
         await checkForUpdateIfDue()
+    }
+
+    // MARK: Several accounts
+
+    /// Why `name` can't be used for an account of `provider` (another one has it), or nil.
+    func nameProblem(_ name: String, for provider: ProviderID, except id: AccountID? = nil) -> String? {
+        accountNameProblem(name: name, others: accounts(of: provider).filter { $0.id != id }.compactMap(\.name),
+                           providerName: provider.displayName)
+    }
+
+    /// Adds another account: signs in to it (browser) or, for pasted-key providers, checks its key. Nothing is kept
+    /// when that fails, is cancelled, or turns out to be an account that is already here (`SameAccount`).
+    func addAccount(_ provider: ProviderID, name: String, key: String? = nil, budgetDollars: Double? = nil) async throws {
+        let id = AccountID(key: newAccountKey(provider: provider.rawValue, random: .random(in: 1 ... .max)))!
+        let budget = budgetDollars.flatMap { provider.hasBudget && $0 > 0 ? ($0 * 100).rounded() : nil }
+        budgets[id] = budget
+        if !isDemo {
+            let new = makeProvider(id)
+            do {
+                if let key {
+                    _ = try await (new as? KeyProvider)?.connect(key: key)
+                } else {
+                    try await withTimeout(Self.signInTimeout) { try await new.signIn() }
+                    bringAppForward()
+                }
+                if let twin = await sameAccount(as: new) { throw twin }
+                try Task.checkCancellation()
+            } catch {
+                budgets[id] = nil
+                // In a task of its own: this one may be cancelled, which would stop the CLI's sign-out too.
+                await Task { await new.remove() }.value
+                throw error
+            }
+            defaults.set((defaults.stringArray(forKey: "accounts") ?? []) + [id.key], forKey: "accounts")
+            defaults.set(true, forKey: "connected.\(id.key)")
+            if let budget { defaults.set(budget, forKey: "budget.\(id.key)") }
+        }
+        providers[id] = makeProvider(id)
+        let last = states.lastIndex { $0.provider == provider } ?? states.endIndex - 1
+        states.insert(ProviderState(id: id, connected: true), at: last + 1)
+        setName(id, name)
+        focusedProvider = id
+        await refresh(id)
+        lastRefresh = .now
+        persist()
+    }
+
+    /// Whether `provider` is signed in to an account another card of the same provider already shows.
+    private func sameAccount(as provider: UsageProvider) async -> SameAccount? {
+        guard let identity = await provider.identity() else { return nil }
+        for other in accounts(of: provider.id.provider) where other.connected && other.id != provider.id {
+            if await self.provider(other.id)?.identity() == identity {
+                return SameAccount(email: other.usage?.account, existing: other.name ?? other.provider.displayName)
+            }
+        }
+        return nil
+    }
+
+    /// Names an account. An empty name takes a provider's first account back to just "Claude".
+    func setName(_ id: AccountID, _ name: String) {
+        let clean = cleanAccountName(name: name)
+        guard !clean.isEmpty || !id.isAdded, nameProblem(clean, for: id.provider, except: id) == nil else { return }
+        update(id) { $0.name = clean.isEmpty ? nil : clean; $0.usage?.name = $0.name }
+        if !isDemo { defaults.set(clean.isEmpty ? nil : clean, forKey: "name.\(id.key)") }
+        persist()
+    }
+
+    /// Takes an added account out of Usaige: its key or sign-in folder, its settings and its card.
+    func removeAccount(_ id: AccountID) {
+        guard id.isAdded else { return }
+        cancelSignIn(id)
+        states.removeAll { $0.id == id }
+        budgets[id] = nil
+        providerAlerts[id] = nil
+        mainMeters[id] = nil
+        if favorite == id { favorite = nil }
+        alertMarks.removeAll { $0.key.hasPrefix("\(id.key)/") }
+        alertTimes = alertTimes.filter { !$0.key.hasPrefix("\(id.key)/") }
+        updateLastAlerts()
+        guard !isDemo else { return }
+        defaults.set((defaults.stringArray(forKey: "accounts") ?? []).filter { $0 != id.key }, forKey: "accounts")
+        for setting in ["connected", "name", "alerts", "budget", "metric", "collapsed"] {
+            defaults.removeObject(forKey: "\(setting).\(id.key)")
+        }
+        if defaults.string(forKey: "favoriteProvider") == id.key { defaults.removeObject(forKey: "favoriteProvider") }
+        saveAlertMarks()
+        persist()
+        if let provider = providers.removeValue(forKey: id) { Task { await provider.remove() } }
+    }
+
+    /// Chooses the main metric (menu bar, ring, popover row, small widget); nil goes back to Automatic.
+    func setMainMeter(_ id: AccountID, _ meter: String?) {
+        mainMeters[id] = meter
+        update(id) { $0.usage?.mainMeterID = meter }
+        if !isDemo { defaults.set(meter, forKey: "metric.\(id.key)") }
+        persist()
     }
 
     func setCheckForUpdates(_ on: Bool) {
@@ -261,16 +402,16 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func cancelSignIn(_ id: ProviderID) {
+    func cancelSignIn(_ id: AccountID) {
         signInTasks[id]?.cancel()
     }
 
     /// Signs out: deletes Usaige's tokens for the provider. The provider account is untouched.
-    func disconnect(_ id: ProviderID) {
+    func disconnect(_ id: AccountID) {
         cancelSignIn(id)
         if !isDemo {
-            provider(id).signOut()
-            defaults.set(false, forKey: "connected.\(id.rawValue)")
+            provider(id)?.signOut()
+            defaults.set(false, forKey: "connected.\(id.key)")
         }
         update(id) { $0.connected = false; $0.usage = nil; $0.error = nil }
         persist()
@@ -291,25 +432,30 @@ final class AppModel: ObservableObject {
 
     // MARK: Internals
 
-    private func provider(_ id: ProviderID) -> UsageProvider { providers[id]! }
+    /// nil once an added account has been removed.
+    private func provider(_ id: AccountID) -> UsageProvider? { providers[id] }
 
-    private func refresh(_ id: ProviderID) async {
+    private func refresh(_ id: AccountID) async {
+        guard let provider = provider(id) else { return }
         update(id) { $0.busy = true }
         do {
-            let snapshot = try await isDemo ? demoSnapshot(id) : provider(id).fetch()
+            let snapshot = try await isDemo ? demoSnapshot(id) : provider.fetch()
+            // Disconnected or removed while the answer was on its way.
+            guard states.contains(where: { $0.id == id && $0.connected }) else { return update(id) { $0.busy = false } }
             update(id) { s in
                 s.busy = false
                 s.error = nil
-                s.usage = Self.stored(snapshot)
+                s.usage = stored(snapshot, for: id)
             }
             runAlertCheck(id, snapshot)
         } catch {
+            guard states.contains(where: { $0.id == id && $0.connected }) else { return update(id) { $0.busy = false } }
             let message = userMessage(error)
-            log.error("\(id.rawValue, privacy: .public) refresh failed: \(message, privacy: .private)")
+            log.error("\(id.key, privacy: .public) refresh failed: \(message, privacy: .private)")
             if (error as? CoreError)?.needsSignIn == true {
                 // The provider ended the sign-in: back to "Connect".
-                provider(id).signOut()
-                defaults.set(false, forKey: "connected.\(id.rawValue)")
+                provider.signOut()
+                defaults.set(false, forKey: "connected.\(id.key)")
                 update(id) { $0.busy = false; $0.connected = false; $0.usage = nil; $0.error = message }
             } else {
                 update(id) { $0.busy = false; $0.error = message; $0.usage?.error = message }
@@ -317,12 +463,14 @@ final class AppModel: ObservableObject {
         }
     }
 
-    private func demoSnapshot(_ id: ProviderID) throws -> UsageSnapshot {
-        guard var s = demoSnapshots().first(where: { $0.provider == id.rawValue }) else {
+    private func demoSnapshot(_ id: AccountID) throws -> UsageSnapshot {
+        let demo = id.isAdded ? demoSecondAccount(provider: id.provider.rawValue)
+                              : demoSnapshots().first { $0.provider == id.provider.rawValue }
+        guard var s = demo else {
             throw CoreError.Parse(message: "No demo data.")
         }
         // A budget set in the demo applies like a real one.
-        if id.hasBudget, let i = s.meters.firstIndex(where: { $0.unit == .cents }), let used = s.meters[i].used {
+        if id.provider.hasBudget, let i = s.meters.firstIndex(where: { $0.unit == .cents }), let used = s.meters[i].used {
             let budget = budgets[id] ?? s.meters[i].limit
             s.meters[i].limit = budget
             s.meters[i].usedPercent = budget.map { used / $0 * 100 }
@@ -332,28 +480,30 @@ final class AppModel: ObservableObject {
 
     /// Runs the core's alert check after every refresh (also while alerts are off, so turning them on later
     /// doesn't fire for an old crossing) and shows what it returns when the provider's alerts are on.
-    private func runAlertCheck(_ id: ProviderID, _ snapshot: UsageSnapshot) {
+    private func runAlertCheck(_ id: AccountID, _ snapshot: UsageSnapshot) {
         let result = checkAlerts(
-            providerName: id.displayName, snapshot: snapshot, marks: alertMarks,
+            account: id.key, name: states.first { $0.id == id }?.title ?? id.provider.displayName, snapshot: snapshot, marks: alertMarks,
             soundAt95: alertSound, now: Int64(Date().timeIntervalSince1970)
         )
         alertMarks = result.marks
         for alert in result.alerts {
-            alertTimes["\(alert.provider)/\(alert.meterId)"] = .now
+            alertTimes["\(alert.account)/\(alert.meterId)"] = .now
             if alertsOn(id) { Notifier.show(alert) }
         }
-        if !isDemo {
-            let stored = alertMarks.map { StoredMark(key: $0.key, level: $0.level, windowEnd: $0.windowEnd) }
-            defaults.set(try? JSONEncoder().encode(stored), forKey: "alerts.marks")
-            defaults.set(alertTimes.mapValues { $0.timeIntervalSince1970 }, forKey: "alerts.times")
-        }
+        if !isDemo { saveAlertMarks() }
         updateLastAlerts()
     }
 
+    private func saveAlertMarks() {
+        let stored = alertMarks.map { StoredMark(key: $0.key, level: $0.level, windowEnd: $0.windowEnd) }
+        defaults.set(try? JSONEncoder().encode(stored), forKey: "alerts.marks")
+        defaults.set(alertTimes.mapValues { $0.timeIntervalSince1970 }, forKey: "alerts.times")
+    }
+
     private func updateLastAlerts() {
-        var latest: [ProviderID: (level: UInt8, at: Date)] = [:]
+        var latest: [AccountID: (level: UInt8, at: Date)] = [:]
         for mark in alertMarks where mark.level > 0 {
-            guard let id = ProviderID(rawValue: String(mark.key.split(separator: "/").first ?? "")),
+            guard let id = AccountID(key: String(mark.key.split(separator: "/").first ?? "")),
                   let at = alertTimes[mark.key] else { continue }
             if let current = latest[id], current.level >= mark.level { continue }
             latest[id] = (mark.level, at)
@@ -367,7 +517,7 @@ final class AppModel: ObservableObject {
         var windowEnd: Int64?
     }
 
-    private func update(_ id: ProviderID, _ change: (inout ProviderState) -> Void) {
+    private func update(_ id: AccountID, _ change: (inout ProviderState) -> Void) {
         guard let i = states.firstIndex(where: { $0.id == id }) else { return }
         change(&states[i])
     }
@@ -378,11 +528,13 @@ final class AppModel: ObservableObject {
         guard !isDemo else { return }
         let providers = connectedProviders.map { s -> StoredProviderUsage in
             // Connected but never fetched: still list it so the widget can say it needs attention.
-            var u = s.usage ?? StoredProviderUsage(provider: s.id, plan: nil, account: nil, meters: [], fetchedAt: nil, error: nil)
+            var u = s.usage ?? StoredProviderUsage(provider: s.provider, plan: nil, account: nil, meters: [], fetchedAt: nil, error: nil,
+                                                       accountKey: s.id.isAdded ? s.id.key : nil, name: s.name)
             u.error = s.error
             return u
         }
-        try? SharedStore.save(UsagePayload(updatedAt: lastRefresh ?? .now, providers: providers, favorite: favoriteState?.id))
+        try? SharedStore.save(UsagePayload(updatedAt: lastRefresh ?? .now, providers: providers,
+                                           favorite: favoriteState?.provider, favoriteAccount: favoriteState?.id))
         WidgetCenter.shared.reloadAllTimelines()
     }
 
@@ -403,21 +555,24 @@ final class AppModel: ObservableObject {
         }
     }
 
-    static func stored(_ s: UsageSnapshot) -> StoredProviderUsage {
+    private func stored(_ s: UsageSnapshot, for id: AccountID) -> StoredProviderUsage {
         StoredProviderUsage(
-            provider: ProviderID(rawValue: s.provider) ?? .anthropic,
+            provider: id.provider,
             plan: s.plan,
             account: s.account,
             meters: s.meters.map { m in
                 StoredMeter(
                     id: m.id, label: m.label, usedPercent: m.usedPercent, used: m.used, limit: m.limit,
-                    unit: storedUnit(m.unit),
+                    unit: Self.storedUnit(m.unit),
                     resetsAt: m.resetsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) },
                     windowSeconds: m.windowSeconds.map { TimeInterval($0) }
                 )
             },
             fetchedAt: Date(timeIntervalSince1970: TimeInterval(s.fetchedAt)),
-            error: nil
+            error: nil,
+            accountKey: id.isAdded ? id.key : nil,
+            name: states.first { $0.id == id }?.name,
+            mainMeterID: mainMeters[id]
         )
     }
 }
@@ -435,9 +590,9 @@ enum Notifier {
         content.body = alert.body
         content.sound = alert.sound ? .default : nil
         content.interruptionLevel = .active
-        content.threadIdentifier = alert.provider
+        content.threadIdentifier = alert.account
         let request = UNNotificationRequest(
-            identifier: "\(alert.provider)/\(alert.meterId)/\(alert.level)", content: content, trigger: nil
+            identifier: "\(alert.account)/\(alert.meterId)/\(alert.level)", content: content, trigger: nil
         )
         UNUserNotificationCenter.current().add(request)
     }
