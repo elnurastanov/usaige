@@ -8,7 +8,7 @@
 <meta name="google-site-verification" content="WrUq43gu4L0EU5_2Ulr0zn-mJWwxU5kfW9NBMUwcA_E">
 <meta name="msvalidate.01" content="517F865BF2CD0EA858594628CACDB3DB">
 <meta name="robots" content="index, follow, max-image-preview:large">
-<meta name="keywords" content="AI usage monitor, Claude usage limits, Claude Code usage, Cursor usage, Codex usage limits, ChatGPT Codex limits, GitHub Copilot AI credits, Gemini usage limits, Antigravity CLI, OpenRouter spend, Claude API cost, OpenAI API cost, ElevenLabs credits, DeepSeek balance, xAI API spend, Higgsfield API cost, menu bar app, system tray, macOS widget, usage alerts">
+<meta name="keywords" content="AI usage monitor, Claude usage limits, Claude Code usage, multiple Claude accounts, multiple Codex accounts, Cursor usage, Codex usage limits, ChatGPT Codex limits, GitHub Copilot AI credits, Gemini usage limits, Antigravity CLI, OpenRouter spend, Claude API cost, OpenAI API cost, ElevenLabs credits, DeepSeek balance, xAI API spend, Higgsfield API cost, menu bar app, system tray, macOS widget, usage alerts">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)">
@@ -50,10 +50,12 @@
     "ElevenLabs credits this period",
     "OpenRouter, Claude API, OpenAI API, xAI and Higgsfield spend this month, against your own budget",
     "DeepSeek prepaid balance",
+    "Several accounts per provider (all except Gemini), each with its own name, alerts and budget",
+    "A main metric you choose for each account",
     "Opens at login and checks for new versions",
     "Notifications at 80% and 95% of a limit or budget",
     "Menu bar on macOS, system tray on Windows and Linux, macOS desktop widgets",
-    "No server, no account, no tracking"
+    "No Usaige server or account, no tracking"
   ],
   "keywords": "Claude, Cursor, Codex, GitHub Copilot, Gemini, ElevenLabs, OpenRouter, Claude API, OpenAI API, xAI, DeepSeek, Higgsfield, usage limits, API spend",
   "operatingSystem": "macOS 14 or later, Windows 10 or later, Linux",
@@ -267,12 +269,14 @@ h1 span { color: var(--accent); }
 .mdet { font-size: 10px; color: var(--m-2); }
 .pop-foot { padding: 10px 14px; font-size: 10px; color: var(--m-2); }
 .cursor-tint { --tint: var(--m-fg); }
+/* An account's name, in grey after its provider. */
+.mac em { font-style: normal; font-weight: 400; color: var(--m-2); }
 .phead .fav { width: 11px; height: 11px; color: var(--tint, var(--claude)); }
 /* One line for each provider that isn't the favorite: the meter closest to its limit (MenuBarView.CompactRow). */
 .crows { display: grid; margin: 0 -14px -14px; }
 .crow { --tint: var(--m-fg); display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-top: 1px solid var(--m-div); }
 .crow > svg { width: 14px; height: 14px; flex: none; color: var(--tint); }
-.crow .cname { width: 92px; flex: none; }
+.crow .cname { width: 116px; flex: none; }
 .crow .mbar5 { flex: 1; height: 5px; border-radius: 3px; background: var(--m-fill); overflow: hidden; }
 .crow .mbar5 i { display: block; height: 100%; width: var(--w); min-width: 5px; border-radius: 3px; background: var(--meter, var(--tint)); }
 .js .crow .mbar5 i { width: 0; transition: width 1.4s cubic-bezier(.2, .8, .2, 1) .3s; }
@@ -391,7 +395,8 @@ h1 span { color: var(--accent); }
 .rp-row { --brand: var(--text); --meter: var(--brand); display: flex; align-items: center; gap: 8px; padding: 7px 14px;
           border-top: 1px solid var(--line); }
 .rp-row > svg { width: 14px; height: 14px; flex: none; color: var(--brand); }
-.rp-row .rp-name { width: 92px; flex: none; }
+.rp-row .rp-name { width: 116px; flex: none; }
+.rp em { font-style: normal; font-weight: 400; color: var(--muted); }
 .rp-row .rp-bar { flex: 1; height: 5px; }
 .rp-row .rp-bar i { background: var(--meter); }
 .rp-row b { min-width: 62px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--meter); }
@@ -436,6 +441,47 @@ h1 span { color: var(--accent); }
 /* Spend rows: dollars without a budget are plain text and have no bar. */
 .mtop b.plain { color: var(--m-fg); }
 .widget .t3 { font-size: 10px; color: var(--m-2); }
+
+/* Account cards: mirror ProvidersView.swift's ProviderCard (ring, other limits, Add account). */
+.acards { position: absolute; left: 32px; right: 32px; top: 50%; translate: 0 -50%; display: grid; gap: 12px; }
+.acard { padding: 14px; border-radius: 12px; background: var(--m-widget);
+         box-shadow: 0 0 0 .5px var(--m-edge), 0 12px 34px rgba(0, 0, 0, .3); }
+.ahead { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--m-div); font-weight: 700; white-space: nowrap; }
+.ahead .alogo { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; color: var(--claude);
+                background: color-mix(in srgb, var(--claude) 12%, transparent); }
+.ahead .alogo svg { width: 20px; height: 20px; }
+.ahead .plan { font-weight: 600; padding: 1px 6px; color: var(--claude); background: color-mix(in srgb, var(--claude) 12%, transparent); }
+.ahead .fav { width: 15px; height: 15px; color: var(--claude); }
+.ahead .fav.off { color: var(--m-3); }
+.ahead .al { display: flex; align-items: center; gap: 6px; margin-left: auto; font-size: 10px; font-weight: 400; color: var(--m-2); }
+.abtn { padding: 3px 12px; border-radius: 6px; font-size: 13px; font-weight: 400; color: #fff; background: #E5484D; }
+.abtn.grey { font-size: 11px; padding: 3px 10px; color: var(--m-fg); background: var(--m-fill); }
+.abody { display: flex; align-items: center; gap: 20px; padding-top: 12px; }
+.abody .pm { display: flex; align-items: center; gap: 12px; min-width: 190px; }
+.abody .ring { width: 72px; height: 72px; }
+.abody .ring b { font-size: 17px; }
+.abody .t1 { font-size: 12px; font-weight: 600; }
+.abody .t2 { font-size: 10px; color: var(--m-2); }
+.abody .mrow { flex: 1; }
+.maintag { display: inline-block; margin-top: 3px; padding: 2px 7px; border-radius: 99px; font-size: 10px; font-weight: 600;
+           background: color-mix(in srgb, var(--claude) 12%, transparent); }
+.afoot { display: flex; justify-content: flex-end; padding-top: 10px; }
+.near { --tint: var(--amber); }
+.narrow .acards { left: 12px; right: 12px; }
+.narrow .ahead { gap: 8px; }
+.narrow .ahead .al { display: none; }
+.narrow .ahead .abtn { margin-left: auto; }
+.narrow .abody { gap: 14px; }
+.narrow .abody .pm { min-width: 0; }
+
+/* The main metric: the menu bar ring with the dot for another limit (UsaigeApp.swift LimitDot) and its tooltip. */
+.limit-dot { position: absolute; top: 2px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #FF9500; }
+.mm-top { position: absolute; top: 40px; left: 32px; }
+.mtip { position: absolute; top: calc(100% + 8px); left: -6px; padding: 5px 8px; border-radius: 5px; font-size: 11px; line-height: 1.45;
+        white-space: nowrap; background: var(--m-pop); backdrop-filter: blur(30px) saturate(1.8);
+        -webkit-backdrop-filter: blur(30px) saturate(1.8); box-shadow: 0 0 0 .5px var(--m-edge), 0 6px 18px rgba(0, 0, 0, .25); }
+.acards.low { top: auto; bottom: 24px; translate: none; }
+.narrow .mm-top { left: 12px; }
 
 /* Alerts: macOS notification banners, top right under the menu bar. */
 .notes { position: absolute; top: 38px; right: 12px; width: 344px; display: grid; gap: 10px; }
@@ -622,7 +668,7 @@ footer a:hover { color: var(--fg); }
       </svg>
     </div>
     <div class="wrap">
-      <span class="pill"><i>v1.0</i> ElevenLabs, DeepSeek, xAI and Higgsfield</span>
+      <span class="pill"><i>v1.1</i> Several accounts, one main metric</span>
       <h1>Your AI limits,<br><span>at a glance.</span></h1>
       <p class="lead">Your AI plans and API spend, in your menu bar or tray.</p>
       <!-- One install command per system; the script picks the right download. Without JavaScript only macOS shows. -->
@@ -667,7 +713,7 @@ footer a:hover { color: var(--fg); }
     <div class="feature">
       <div class="text">
         <h2>Lives in your menu bar or tray.</h2>
-        <p>Your favorite provider in full, every other one on a single line. The number is usage, the ring is time left until reset.</p>
+        <p>Your favorite account in full, every other one on a single line. The number is usage, the ring is time left until reset.</p>
       </div>
       <div class="slider">
         <div class="visual" data-narrow="200">
@@ -685,15 +731,15 @@ footer a:hover { color: var(--fg); }
                     <div class="div"></div>
                     <div class="pop-body">
                       <div class="psec">
-                        <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude <span class="plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg></div>
+                        <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg><span>Claude <em>Personal</em></span> <span class="plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg></div>
                         <div class="mrow"><div class="mtop"><span>Session (5h)</span><b>54%</b></div><div class="mbar6"><i style="--w:54%"></i></div><div class="mdet">resets in 2h 10m</div></div>
                         <div class="mrow"><div class="mtop"><span>Weekly</span><b>11%</b></div><div class="mbar6"><i style="--w:11%"></i></div><div class="mdet">resets in 3d 6h</div></div>
                       </div>
                       <div class="crows">
+                        <div class="crow claude-tint"><svg><use href="#claude"/></svg><span class="cname">Claude <em>Work</em></span><span class="mbar5"><i style="--w:27%"></i></span><b>27%</b></div>
                         <div class="crow cursor-tint"><svg><use href="#cursor"/></svg><span class="cname">Cursor</span><span class="mbar5"><i style="--w:32%"></i></span><b>32%</b></div>
                         <div class="crow"><svg><use href="#openai"/></svg><span class="cname">Codex</span><span class="mbar5"><i style="--w:41%"></i></span><b>41%</b></div>
                         <div class="crow copilot-tint warn"><svg><use href="#copilot"/></svg><span class="cname">Copilot</span><span class="mbar5"><i style="--w:82%"></i></span><b>82%</b></div>
-                        <div class="crow gemini-tint"><svg><use href="#gemini"/></svg><span class="cname">Gemini</span><span class="mbar5"><i style="--w:18%"></i></span><b>18%</b></div>
                         <div class="crow claude-tint"><svg><use href="#claude"/></svg><span class="cname">Claude API</span><span class="mbar5"><i style="--w:42%"></i></span><b>$42.18</b></div>
                       </div>
                     </div>
@@ -714,12 +760,12 @@ footer a:hover { color: var(--fg); }
                   <header class="rp-head"><span class="rp-brand">Us<span>ai</span>ge</span><span class="rp-icon"><svg><use href="#refresh"/></svg></span></header>
                   <div class="rp-sections">
                     <section class="rp-sec claude">
-                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude</strong><span class="rp-plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg></div>
+                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude <em>Personal</em></strong><span class="rp-plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg></div>
                       <div class="rp-meter"><div class="rp-top"><span>Session (5h)</span><b>54%</b></div><div class="rp-bar"><i style="--w:54%"></i></div><span class="rp-muted">resets in 2h 10m</span></div>
                       <div class="rp-meter"><div class="rp-top"><span>Weekly</span><b>11%</b></div><div class="rp-bar"><i style="--w:11%"></i></div><span class="rp-muted">resets in 3d 6h</span></div>
                     </section>
                     <div class="rp-rows">
-                      <div class="rp-row"><svg><use href="#openai"/></svg><span class="rp-name">Codex</span><div class="rp-bar"><i style="--w:41%"></i></div><b>41%</b></div>
+                      <div class="rp-row claude"><svg><use href="#claude"/></svg><span class="rp-name">Claude <em>Work</em></span><div class="rp-bar"><i style="--w:27%"></i></div><b>27%</b></div>
                       <div class="rp-row copilot warn"><svg><use href="#copilot"/></svg><span class="rp-name">Copilot</span><div class="rp-bar"><i style="--w:82%"></i></div><b>82%</b></div>
                       <div class="rp-row claude"><svg><use href="#claude"/></svg><span class="rp-name">Claude API</span><div class="rp-bar"><i style="--w:42%"></i></div><b>$42.18</b></div>
                     </div>
@@ -759,12 +805,12 @@ footer a:hover { color: var(--fg); }
                   <header class="rp-head"><span class="rp-brand">Us<span>ai</span>ge</span><span class="rp-icon"><svg><use href="#refresh"/></svg></span></header>
                   <div class="rp-sections">
                     <section class="rp-sec claude">
-                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude</strong><span class="rp-plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg></div>
+                      <div class="rp-sec-head"><svg><use href="#claude"/></svg><strong>Claude <em>Personal</em></strong><span class="rp-plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg></div>
                       <div class="rp-meter"><div class="rp-top"><span>Session (5h)</span><b>54%</b></div><div class="rp-bar"><i style="--w:54%"></i></div><span class="rp-muted">resets in 2h 10m</span></div>
                       <div class="rp-meter"><div class="rp-top"><span>Weekly</span><b>11%</b></div><div class="rp-bar"><i style="--w:11%"></i></div><span class="rp-muted">resets in 3d 6h</span></div>
                     </section>
                     <div class="rp-rows">
-                      <div class="rp-row"><svg><use href="#openai"/></svg><span class="rp-name">Codex</span><div class="rp-bar"><i style="--w:41%"></i></div><b>41%</b></div>
+                      <div class="rp-row claude"><svg><use href="#claude"/></svg><span class="rp-name">Claude <em>Work</em></span><div class="rp-bar"><i style="--w:27%"></i></div><b>27%</b></div>
                       <div class="rp-row copilot warn"><svg><use href="#copilot"/></svg><span class="rp-name">Copilot</span><div class="rp-bar"><i style="--w:82%"></i></div><b>82%</b></div>
                       <div class="rp-row claude"><svg><use href="#claude"/></svg><span class="rp-name">Claude API</span><div class="rp-bar"><i style="--w:42%"></i></div><b>$42.18</b></div>
                     </div>
@@ -783,7 +829,108 @@ footer a:hover { color: var(--fg); }
       </div>
     </div>
 
-    <!-- 2 · Widgets: mirrors UsaigeWidget.swift (small: favorite ring + next meter; medium: providers side by side). -->
+    <!-- 2 · Accounts: mirrors ProvidersView.swift (one card per account; Add account on the provider's last card). -->
+    <div class="feature">
+      <div class="text">
+        <h2>Personal and work, side by side.</h2>
+        <p>Add several accounts of the same provider, each with its own card, alerts and budget. A new Claude or Codex account leaves the one in your terminal as it is. Works with every provider except Gemini.</p>
+      </div>
+      <div class="visual wall" data-narrow="fluid" role="img" aria-label="Two Claude accounts in Usaige, Personal and Work, each with its own card, and an Add account button">
+        <div class="canvas">
+          <div class="acards mac">
+            <div class="acard">
+              <div class="ahead"><span class="alogo"><svg><use href="#claude"/></svg></span><span>Claude <em>Personal</em></span><span class="plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg><span class="al">Alerts <i class="switch on"></i></span><span class="abtn">Disconnect</span></div>
+              <div class="abody">
+                <div class="pm">
+                  <div class="ring">
+                    <svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="32.4" fill="none" stroke="var(--claude)" stroke-opacity=".18" stroke-width="7.2"/>
+                      <circle class="arc" cx="36" cy="36" r="32.4" fill="none" stroke="var(--claude)" stroke-width="7.2" stroke-linecap="round" pathLength="100" transform="rotate(-90 36 36)" style="--p:54"/></svg>
+                    <b>54%</b>
+                  </div>
+                  <div><div class="t1">Session (5h)</div><div class="t2">resets in 2h 10m</div></div>
+                </div>
+                <div class="mrow"><div class="mtop"><span>Weekly</span><b>11%</b></div><div class="mbar6"><i style="--w:11%"></i></div><div class="mdet">resets in 3d 6h</div></div>
+              </div>
+            </div>
+            <div class="acard">
+              <div class="ahead"><span class="alogo"><svg><use href="#claude"/></svg></span><span>Claude <em>Work</em></span><span class="plan">Team</span><svg class="fav off"><use href="#star"/></svg><span class="al">Alerts <i class="switch on"></i></span><span class="abtn">Disconnect</span></div>
+              <div class="abody">
+                <div class="pm">
+                  <div class="ring">
+                    <svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="32.4" fill="none" stroke="var(--claude)" stroke-opacity=".18" stroke-width="7.2"/>
+                      <circle class="arc" cx="36" cy="36" r="32.4" fill="none" stroke="var(--claude)" stroke-width="7.2" stroke-linecap="round" pathLength="100" transform="rotate(-90 36 36)" style="--p:27"/></svg>
+                    <b>27%</b>
+                  </div>
+                  <div><div class="t1">Session (5h)</div><div class="t2">resets in 3h 40m</div></div>
+                </div>
+                <div class="mrow"><div class="mtop"><span>Weekly</span><b>19%</b></div><div class="mbar6"><i style="--w:19%"></i></div><div class="mdet">resets in 5d 2h</div></div>
+              </div>
+              <div class="afoot"><span class="abtn grey">Add account</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3 · Main metric: the chosen limit in the ring ("Main ×"), the menu bar and the small widget; the dot and the
+         tooltip name the other limit from 80 % (UsaigeApp.swift, UsaigeWidget.swift). -->
+    <div class="feature">
+      <div class="text">
+        <h2>You pick the limit that matters.</h2>
+        <p>Click any limit on a card to make it the main one, in the ring, the menu bar or tray, the popover and the small macOS widget. If another limit reaches 80%, a dot on the icon tells you.</p>
+      </div>
+      <div class="visual wall" data-narrow="fluid" role="img" aria-label="The weekly limit chosen as the main metric: it shows in the card's ring, the menu bar and the small widget, while a dot on the menu bar icon marks the session limit at 82%">
+        <div class="canvas">
+          <div class="mbar">
+            <div class="menus"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span></div>
+            <div class="status">
+              <svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>
+                <circle cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="45 100" transform="rotate(-90 9 9)"/>
+                <text x="9" y="11.9" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="ui-rounded, -apple-system, sans-serif">46</text></svg>
+              <i class="limit-dot"></i>
+              <div class="mtip mac">Claude Personal<br>Weekly 46%, resets in 3d 3h<br>Session (5h) 82%, resets in 1h 11m</div>
+            </div>
+            <svg><use href="#cc"/></svg>
+            <svg><use href="#wifi"/></svg>
+            <svg style="width:26px"><use href="#battery"/></svg>
+            <span><span class="date">Mon Dec 14&nbsp;&nbsp;</span>4:49 PM</span>
+          </div>
+          <div class="mm-top mac">
+            <div class="widget s">
+              <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg><span>Claude <em>Personal</em></span> <span class="plan">Pro</span></div>
+              <div class="ringrow">
+                <div class="ring">
+                  <svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="25" fill="none" stroke="var(--claude)" stroke-opacity=".18" stroke-width="6"/>
+                    <circle class="arc" cx="31" cy="31" r="25" fill="none" stroke="var(--claude)" stroke-width="6" stroke-linecap="round" pathLength="100" transform="rotate(-90 31 31)" style="--p:46"/></svg>
+                  <b>46%</b>
+                </div>
+                <div><div class="t1">Weekly</div><div class="t2">resets in 3d 3h</div></div>
+              </div>
+              <div class="grow"></div>
+              <div class="mrow near"><div class="mtop"><span>Session (5h)</span><b>82%</b></div><div class="mbar4"><i style="--w:82%"></i></div></div>
+            </div>
+          </div>
+          <div class="acards low mac">
+            <div class="acard">
+              <div class="ahead"><span class="alogo"><svg><use href="#claude"/></svg></span><span>Claude <em>Personal</em></span><span class="plan">Pro</span><svg class="fav"><use href="#star-fill"/></svg><span class="al">Alerts <i class="switch on"></i></span><span class="abtn">Disconnect</span></div>
+              <div class="abody">
+                <div class="pm">
+                  <div class="ring">
+                    <svg viewBox="0 0 72 72"><circle cx="36" cy="36" r="32.4" fill="none" stroke="var(--claude)" stroke-opacity=".18" stroke-width="7.2"/>
+                      <circle class="arc" cx="36" cy="36" r="32.4" fill="none" stroke="var(--claude)" stroke-width="7.2" stroke-linecap="round" pathLength="100" transform="rotate(-90 36 36)" style="--p:46"/></svg>
+                    <b>46%</b>
+                  </div>
+                  <div><div class="t1">Weekly</div><div class="t2">resets in 3d 3h</div><span class="maintag">Main ×</span></div>
+                </div>
+                <div class="mrow near"><div class="mtop"><span>Session (5h)</span><b>82%</b></div><div class="mbar6"><i style="--w:82%"></i></div><div class="mdet">resets in 1h 11m</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4 · Widgets: mirrors UsaigeWidget.swift (small: favorite ring + next meter; medium: providers side by side). -->
     <div class="feature">
       <div class="text">
         <h2>Right on your desktop.</h2>
@@ -805,7 +952,7 @@ footer a:hover { color: var(--fg); }
           </div>
           <div class="desk-widgets mac">
             <div class="widget s">
-              <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude <span class="plan">Pro</span></div>
+              <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg><span>Claude <em>Personal</em></span> <span class="plan">Pro</span></div>
               <div class="ringrow">
                 <div class="ring">
                   <svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="25" fill="none" stroke="var(--claude)" stroke-opacity=".18" stroke-width="6"/>
@@ -820,7 +967,7 @@ footer a:hover { color: var(--fg); }
             <div class="widget m">
               <div class="cols">
                 <div>
-                  <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg>Claude <span class="plan">Pro</span></div>
+                  <div class="phead"><svg style="color:var(--claude)"><use href="#claude"/></svg><span>Claude <em>Personal</em></span> <span class="plan">Pro</span></div>
                   <div class="mrow"><div class="mtop"><span>Session (5h)</span><b>54%</b></div><div class="mbar4"><i style="--w:54%"></i></div></div>
                   <div class="mrow"><div class="mtop"><span>Weekly</span><b>11%</b></div><div class="mbar4"><i style="--w:11%"></i></div></div>
                 </div>
@@ -837,7 +984,7 @@ footer a:hover { color: var(--fg); }
       </div>
     </div>
 
-    <!-- 3 · Pay-as-you-go: mirrors UsaigeWidget.swift with API providers (dollars in the ring against a budget;
+    <!-- 5 · Pay-as-you-go: mirrors UsaigeWidget.swift with API providers (dollars in the ring against a budget;
          a meter without a budget shows plain dollars and no bar). -->
     <div class="feature">
       <div class="text">
@@ -893,20 +1040,20 @@ footer a:hover { color: var(--fg); }
       </div>
     </div>
 
-    <!-- 4 · Alerts (SPEC §3.5): titles and bodies as the apps write them. -->
+    <!-- 6 · Alerts (SPEC §3.5): titles and bodies as the apps write them. -->
     <div class="feature">
       <div class="text">
         <h2>A heads-up before the limit.</h2>
-        <p>A quiet notification at 80%, one with sound at 95%. Once per reset, and you can turn them off for any provider.</p>
+        <p>A quiet notification at 80%, one with sound at 95%. Once per reset, and you can turn them off for any account.</p>
       </div>
-      <div class="visual wall" data-narrow="fluid" role="img" aria-label="Two Usaige notifications: Claude's session at 80% and the Claude API at 95% of its budget">
+      <div class="visual wall" data-narrow="fluid" role="img" aria-label="Two Usaige notifications: the Claude Work account's weekly limit at 80% and the Claude API at 95% of its budget">
         <div class="canvas">
           <div class="mbar">
             <div class="menus"><b>Finder</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span></div>
             <div class="status">
               <svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="2"/>
                 <circle class="arc" cx="9" cy="9" r="7.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" pathLength="100" stroke-dasharray="40 100" transform="rotate(-90 9 9)"/>
-                <text x="9" y="11.9" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="ui-rounded, -apple-system, sans-serif">81</text></svg>
+                <text x="9" y="11.9" text-anchor="middle" font-size="8" font-weight="700" fill="#fff" font-family="ui-rounded, -apple-system, sans-serif">62</text></svg>
             </div>
             <svg><use href="#cc"/></svg>
             <svg><use href="#wifi"/></svg>
@@ -914,7 +1061,7 @@ footer a:hover { color: var(--fg); }
             <span><span class="date">Mon Dec 14&nbsp;&nbsp;</span>2:05 PM</span>
           </div>
           <div class="notes mac">
-            <div class="note"><svg><use href="#logo"/></svg><div><b>Claude · Session (5h) at 80% <small>now</small></b><span>Resets in 1h 12m.</span></div></div>
+            <div class="note"><svg><use href="#logo"/></svg><div><b>Claude Work · Weekly at 80% <small>now</small></b><span>Resets in 2d 4h.</span></div></div>
             <div class="note"><svg><use href="#logo"/></svg><div><b>Claude API at 95% of budget <small>now</small></b><span>$95.10 of $100.00 this month. Resets in 6d 2h.</span></div></div>
           </div>
           <!-- The providers window's alert settings (SPEC §3.1). -->
@@ -1047,7 +1194,7 @@ footer a:hover { color: var(--fg); }
         <span class="chip"><svg style="color:var(--deepseek)"><use href="#deepseek"/></svg>DeepSeek</span>
         <span class="chip"><svg><use href="#higgsfield"/></svg>Higgsfield</span>
       </div>
-      <p class="links">Claude, Codex and Gemini through your own Claude Code, Codex CLI and Antigravity CLI. Cursor through its browser login. Copilot, ElevenLabs and the APIs through a key you paste.</p>
+      <p class="links">Claude, Codex and Gemini through your own Claude Code, Codex CLI and Antigravity CLI. Cursor through its browser login. Copilot, ElevenLabs and the APIs through a key you paste. Several accounts for every provider except Gemini.</p>
     </div>
   </section>
 
