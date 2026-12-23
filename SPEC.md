@@ -600,7 +600,8 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
     Windows/Linux tests and installers; the site, docs and install scripts → nothing on GitHub. The other jobs are
     skipped, which counts as passed for required checks. The website builds on Cloudflare (Workers Builds), whose
     build watch paths are `site/*` and `wrangler.jsonc`.
-  - Pull requests (`ci.yml`): macOS app build on `macos-26` (Xcode 26+ is needed for the `.icon` app icon);
+  - Pull requests (`ci.yml`): macOS app build on `macos-26-intel` (Xcode 26+ is needed for the `.icon` app icon; Intel
+    because GitHub is short of Apple silicon runners and cancels jobs that wait 15 minutes; the app is universal);
     Windows/Linux installers on `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`),
     uploaded as workflow artifacts named `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage` and `Usaige.exe` (single
     files, not zips). A newer push to the same pull request cancels the older run.
