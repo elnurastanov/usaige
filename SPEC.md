@@ -649,7 +649,8 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   - Tags (`release.yml`): the release files of §9, without running the checks again (`main` only gets changes
     through pull requests); first a check that the tagged commit is on `main` and every app is at the tag's version.
     The builds upload their files as artifacts; one publishing job, the only one that may write to the repository,
-    checks the checksums and creates the release with all of them.
+    checks the checksums and creates the release with all of them. Notes already written on the release or its draft are
+    kept; GitHub generates them only when there are none.
 - Dependencies: stable releases only (no alpha, beta or staging protocols); GitHub Actions pinned to release commit
   SHAs. CI runs `cargo audit` (RustSec): a known vulnerability fails the build; "unmaintained" notices are only
   reported (today all come from Tauri's GTK3 stack and zbus). Desktop crates follow Tauri's versions where Tauri

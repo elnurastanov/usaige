@@ -141,7 +141,23 @@ jobs:
           ls -l
           [ "$(ls Usaige.* | grep -vc '\.sha256$')" = 5 ] || { echo "expected 5 installers"; exit 1; }
           sha256sum -c *.sha256
+      # generate_release_notes replaces the text of a release that already exists, so it is only on when there is none.
+      # The list has drafts too. If it can't be read, the job stops here instead of risking the notes.
+      - name: Check for notes written by hand
+        id: notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .body // ""')"
+          if [[ "$notes" =~ [^[:space:]] ]]; then
+            echo "The release already has notes: keeping them"
+            echo "generate=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "No notes yet: GitHub will generate them"
+            echo "generate=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: dist/*
-          generate_release_notes: true
+          generate_release_notes: ${{ steps.notes.outputs.generate }}
