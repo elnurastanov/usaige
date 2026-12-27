@@ -4,8 +4,8 @@
 //! (`state` event) and the tray.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::async_runtime::JoinHandle;
@@ -16,12 +16,16 @@ use usaige_core::alerts::{check_alerts, AlertMark};
 use usaige_core::{MeterUnit, UsageSnapshot};
 
 use crate::model::{
-    now_unix, AccountId, LastAlert, ProviderId, ProviderState, StoredUsage, UpdateCheckView, View,
+    now_unix, AccountId, LastAlert, ProviderId, ProviderState, StoredUsage, UpdateCheckView,
+    UpdateProblem, UpdateStage, UpdateView, UpdatedView, View,
 };
 use crate::providers::{self, keys, ProviderError};
 use crate::support::notify;
-use crate::support::store::{self, AddedAccount, AlertsFile, Settings, StoredMark, UsageFile};
+use crate::support::store::{
+    self, AddedAccount, AlertsFile, FoundUpdate, Settings, StoredMark, UsageFile,
+};
 use crate::tray;
+use crate::updater::{self, Downloaded, Installed, Problem};
 
 /// Refresh every 5 minutes; limits move slowly and providers rate-limit.
 pub const REFRESH_INTERVAL: Duration = Duration::from_secs(5 * 60);
@@ -49,6 +53,17 @@ struct Inner {
     /// Which alerts fired in each meter's current window.
     marks: Vec<StoredMark>,
     update_check: UpdateCheck,
+    /// What "Update now" is doing, and for which version.
+    updating: Option<Updating>,
+    /// The update that brought this version, until the next "Check now".
+    updated: Option<UpdatedView>,
+}
+
+struct Updating {
+    version: String,
+    stage: UpdateStage,
+    /// Downloaded and checked, waiting for "Restart to update".
+    file: Option<Downloaded>,
 }
 
 /// The update check since the app started; what it found is in `Settings`.
@@ -67,6 +82,9 @@ pub struct Model {
     sign_ins: Mutex<HashMap<AccountId, JoinHandle<()>>>,
     /// Stops the "Add account" sign-in that is waiting for the browser.
     cancel_add: tokio::sync::Notify,
+    /// How this copy was installed; empty until `start` has looked, `None` inside when it can't update itself.
+    installed: OnceLock<Option<Installed>>,
+    download: Mutex<Option<JoinHandle<()>>>,
 }
 
 /// Why an account wasn't added.
@@ -91,6 +109,7 @@ impl Model {
         if demo {
             demo_accounts(&mut settings);
         }
+        let (updated, updating) = last_update(settings.installing_update.take());
         let saved = if demo {
             UsageFile::default()
         } else {
@@ -134,9 +153,13 @@ impl Model {
                     store::load_alerts().marks
                 },
                 update_check: UpdateCheck::default(),
+                updating,
+                updated,
             }),
             sign_ins: Mutex::new(HashMap::new()),
             cancel_add: tokio::sync::Notify::new(),
+            installed: OnceLock::new(),
+            download: Mutex::new(None),
         })
     }
 
@@ -147,6 +170,7 @@ impl Model {
         // also catches up soon after sleep, and tries again soon after the computer was offline.
         let updates = self.clone();
         tauri::async_runtime::spawn(async move {
+            updates.prepare_updates().await;
             let mut look = tokio::time::interval(REFRESH_INTERVAL);
             look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
@@ -226,15 +250,8 @@ impl Model {
             show_in_tray: inner.settings.show_in_tray,
             open_at_login: !inner.demo && crate::support::autostart::is_enabled(),
             check_updates: inner.settings.check_updates,
-            update: inner
-                .settings
-                .found_update
-                .as_ref()
-                .filter(|f| !inner.demo && f.from == env!("CARGO_PKG_VERSION"))
-                .map(|f| crate::model::UpdateView {
-                    version: f.version.clone(),
-                    url: f.url.clone(),
-                }),
+            update: self.update_view(&inner),
+            updated: inner.updated.clone(),
             update_check: UpdateCheckView {
                 checking: inner.update_check.checking,
                 last_check: inner.settings.last_update_check,
@@ -663,6 +680,9 @@ impl Model {
                 inner.settings.found_update = None;
             }
         }
+        if !on {
+            self.cancel_update();
+        }
         self.save_settings();
         self.notify();
         if on {
@@ -671,14 +691,13 @@ impl Model {
         }
     }
 
-    /// Opens the release page of the update the check found (never anything else).
+    /// Opens the release page of the update the check found, else of the one just installed (never anything else).
     pub fn open_update(&self) {
-        let url = self
-            .lock()
-            .settings
-            .found_update
-            .as_ref()
-            .map(|f| f.url.clone());
+        let url = {
+            let inner = self.lock();
+            let found = inner.settings.found_update.as_ref().map(|f| f.url.clone());
+            found.or_else(|| inner.updated.as_ref().map(|u| u.url.clone()))
+        };
         if let Some(url) = url {
             use tauri_plugin_opener::OpenerExt;
             if let Err(e) = self.app.opener().open_url(url, None::<&str>) {
@@ -703,10 +722,19 @@ impl Model {
     pub async fn check_for_update(self: &Arc<Self>, manual: bool) {
         {
             let mut inner = self.lock();
-            if inner.demo || inner.update_check.checking {
+            let busy = inner.updating.as_ref().is_some_and(|u| {
+                matches!(
+                    u.stage,
+                    UpdateStage::Downloading { .. } | UpdateStage::Installing
+                )
+            });
+            if inner.demo || inner.update_check.checking || busy {
                 return;
             }
             inner.update_check.checking = true;
+            if manual {
+                inner.updated = None;
+            }
         }
         self.notify();
         let r = crate::support::http::send(usaige_core::update::update_check_request()).await;
@@ -732,6 +760,14 @@ impl Model {
                                 url: u.url,
                                 from: current.to_string(),
                             });
+                        // The release may have been signed since.
+                        if inner
+                            .updating
+                            .as_ref()
+                            .is_some_and(|u| u.stage == UpdateStage::Page)
+                        {
+                            inner.updating = None;
+                        }
                     }
                     Err(e) => {
                         log::warn!("update check failed (HTTP {status}): {e}");
@@ -743,6 +779,202 @@ impl Model {
         }
         self.save_settings();
         self.notify();
+    }
+
+    // MARK: Updating
+
+    /// Finds out how this copy was installed and clears away what the last update left.
+    async fn prepare_updates(self: &Arc<Self>) {
+        let demo = self.lock().demo;
+        let installed = tauri::async_runtime::spawn_blocking(move || {
+            let installed = Installed::detect().filter(|_| !demo);
+            if !demo {
+                updater::clean_up(installed.as_ref());
+            }
+            installed
+        })
+        .await
+        .unwrap_or_default();
+        log::info!("updates: {installed:?}");
+        let _ = self.installed.set(installed);
+        let test = updater::test_release().filter(|t| t.version != env!("CARGO_PKG_VERSION"));
+        if let Some(test) = test {
+            self.lock().settings.found_update = Some(FoundUpdate {
+                version: test.version,
+                url: "https://github.com/elnurastanov/usaige/releases/latest".into(),
+                from: env!("CARGO_PKG_VERSION").into(),
+            });
+        }
+        // `new` took the note about the last update out of the settings.
+        self.save_settings();
+        self.notify();
+    }
+
+    /// The newer release and the stage of its update. `None` also until `prepare_updates` is done.
+    fn update_view(&self, inner: &Inner) -> Option<UpdateView> {
+        let installed = self.installed.get()?.as_ref();
+        let found = inner.settings.found_update.as_ref()?;
+        if inner.demo || found.from != env!("CARGO_PKG_VERSION") {
+            return None;
+        }
+        let stage = match &inner.updating {
+            _ if installed.and_then(|i| i.download(&found.version)).is_none() => UpdateStage::Page,
+            Some(u) if u.version == found.version => u.stage,
+            _ => UpdateStage::Available,
+        };
+        Some(UpdateView {
+            version: found.version.clone(),
+            url: found.url.clone(),
+            stage,
+            needs_password: installed.is_some_and(Installed::needs_password),
+        })
+    }
+
+    /// "Update now" and "Try again": downloads the update and checks it. Installing takes another click.
+    pub fn download_update(self: &Arc<Self>) {
+        let Some(from) = self.installed.get().cloned().flatten() else {
+            return;
+        };
+        let from = {
+            let mut inner = self.lock();
+            let Some(update) = self.update_view(&inner) else {
+                return;
+            };
+            if !matches!(
+                update.stage,
+                UpdateStage::Available | UpdateStage::Failed { .. }
+            ) {
+                return;
+            }
+            let Some(from) = from.download(&update.version) else {
+                return;
+            };
+            inner.updating = Some(Updating {
+                version: update.version,
+                stage: UpdateStage::Downloading {
+                    done: 0,
+                    total: None,
+                },
+                file: None,
+            });
+            from
+        };
+        self.notify();
+        let me = self.clone();
+        let task = tauri::async_runtime::spawn(async move {
+            let mut last: Option<Instant> = None;
+            let result = updater::fetch(from, |done, total| {
+                // Not with every piece, and not as a whole new state: only the progress line changes.
+                if last.is_none_or(|t| t.elapsed() > Duration::from_millis(150))
+                    || Some(done) == total
+                {
+                    last = Some(Instant::now());
+                    let stage = UpdateStage::Downloading { done, total };
+                    me.set_update_stage(stage, None);
+                    let _ = me.app.emit("update-progress", stage);
+                }
+            })
+            .await;
+            match result {
+                Ok(file) => me.set_update_stage(UpdateStage::Ready, Some(file)),
+                Err(problem) => me.update_failed(problem),
+            }
+            me.notify();
+        });
+        *self.download.lock().unwrap() = Some(task);
+    }
+
+    /// Stops a download that is running. What there is of it is deleted.
+    pub fn cancel_update(self: &Arc<Self>) {
+        {
+            let mut inner = self.lock();
+            if !inner
+                .updating
+                .as_ref()
+                .is_some_and(|u| matches!(u.stage, UpdateStage::Downloading { .. }))
+            {
+                return;
+            }
+            inner.updating = None;
+        }
+        if let Some(task) = self.download.lock().unwrap().take() {
+            task.abort();
+            let me = self.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = task.await;
+                // Unless "Update now" was clicked again meanwhile: that download starts by clearing the folder itself.
+                if me.lock().updating.is_none() {
+                    updater::clean_up(None);
+                }
+            });
+        }
+        self.notify();
+    }
+
+    /// "Restart to update": installs the downloaded update, quits and starts the new version. Only ever from a click.
+    pub async fn install_update(self: &Arc<Self>) {
+        let Some(installed) = self.installed.get().cloned().flatten() else {
+            return;
+        };
+        let file = {
+            let mut inner = self.lock();
+            let note = inner.settings.found_update.clone();
+            let Some(u) = inner.updating.as_mut() else {
+                return;
+            };
+            if u.stage != UpdateStage::Ready
+                || note.as_ref().map(|f| &f.version) != Some(&u.version)
+            {
+                return;
+            }
+            let Some(file) = u.file.clone() else { return };
+            u.stage = UpdateStage::Installing;
+            inner.settings.installing_update = note;
+            file
+        };
+        self.save_settings();
+        self.notify();
+        let result = tauri::async_runtime::spawn_blocking(move || file.install(&installed))
+            .await
+            .unwrap_or_else(|e| Err(Problem::NotInstalled(e.to_string())));
+        match result {
+            Ok(restart) => {
+                log::info!("the update is installed, restarting");
+                restart.schedule();
+                self.app.exit(0);
+            }
+            Err(problem) => {
+                self.lock().settings.installing_update = None;
+                self.update_failed(problem);
+                self.save_settings();
+                self.notify();
+            }
+        }
+    }
+
+    fn update_failed(&self, problem: Problem) {
+        log::warn!("update: {problem:?}");
+        let failed = |problem| UpdateStage::Failed { problem };
+        self.set_update_stage(
+            match problem {
+                Problem::Missing => UpdateStage::Page,
+                Problem::Stopped(_) => failed(UpdateProblem::Stopped),
+                Problem::Unsafe(_) => failed(UpdateProblem::Unsafe),
+                Problem::NotInstalled(_) => failed(UpdateProblem::NotInstalled),
+                Problem::Dismissed => UpdateStage::Ready,
+            },
+            None,
+        );
+    }
+
+    /// `file` replaces the downloaded file only when there is one.
+    fn set_update_stage(&self, stage: UpdateStage, file: Option<Downloaded>) {
+        if let Some(u) = self.lock().updating.as_mut() {
+            u.stage = stage;
+            if file.is_some() {
+                u.file = file;
+            }
+        }
     }
 
     // MARK: Internals
@@ -941,6 +1173,31 @@ impl Model {
         tray::update(&self.app, &view);
         // The window and the popover.
         let _ = self.app.emit("state", &view);
+    }
+}
+
+/// What became of the update that was being installed when Usaige last quit.
+fn last_update(note: Option<FoundUpdate>) -> (Option<UpdatedView>, Option<Updating>) {
+    let current = env!("CARGO_PKG_VERSION");
+    match note {
+        Some(n) if n.version == current => (
+            Some(UpdatedView {
+                version: n.version,
+                url: n.url,
+            }),
+            None,
+        ),
+        Some(n) if n.from == current => (
+            None,
+            Some(Updating {
+                version: n.version,
+                stage: UpdateStage::Failed {
+                    problem: UpdateProblem::NotInstalled,
+                },
+                file: None,
+            }),
+        ),
+        _ => (None, None),
     }
 }
 

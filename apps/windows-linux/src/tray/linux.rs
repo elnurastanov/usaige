@@ -9,7 +9,7 @@ use ksni::{Icon, MenuItem, ToolTip, TrayMethods};
 use tauri::AppHandle;
 
 use super::{app_icon_png, icon_and_tooltip, Look, SIZE};
-use crate::model::{self, now_unix, View};
+use crate::model::{self, now_unix, UpdateProblem, UpdateStage, View};
 use crate::popover::{self, Anchor};
 
 struct Tray {
@@ -122,10 +122,17 @@ impl ksni::Tray for Tray {
             }));
             items.push(MenuItem::Separator);
             if let Some(update) = &self.view.update {
+                let stage = update.stage;
                 items.push(
                     StandardItem {
-                        label: format!("Usaige {} is available", update.version),
-                        activate: Box::new(|t: &mut Self| crate::open_update_page(&t.app)),
+                        label: update_line(&update.version, stage),
+                        enabled: !matches!(
+                            stage,
+                            UpdateStage::Downloading { .. } | UpdateStage::Installing
+                        ),
+                        activate: Box::new(move |t: &mut Self| {
+                            crate::update_from_menu(&t.app, stage)
+                        }),
                         ..Default::default()
                     }
                     .into(),
@@ -165,6 +172,22 @@ impl ksni::Tray for Tray {
             .into(),
         );
         items
+    }
+}
+
+/// The menu line of a newer release; a click does what it says.
+fn update_line(version: &str, stage: UpdateStage) -> String {
+    match stage {
+        UpdateStage::Available => format!("Update to Usaige {version}"),
+        UpdateStage::Page => format!("Usaige {version} is available"),
+        UpdateStage::Downloading { .. } => format!("Downloading Usaige {version}…"),
+        UpdateStage::Ready => format!("Restart to update to {version}"),
+        UpdateStage::Installing => format!("Installing Usaige {version}…"),
+        UpdateStage::Failed { problem } => match problem {
+            UpdateProblem::Stopped => "Download stopped: try again".into(),
+            UpdateProblem::Unsafe => "Update failed the safety check: try again".into(),
+            UpdateProblem::NotInstalled => format!("Couldn't install {version}: try again"),
+        },
     }
 }
 

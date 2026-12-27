@@ -22,7 +22,8 @@ widgets, and in the Windows and Linux tray. Alerts at 80 % and 95 %. Android com
   which you can see and revoke in your Cursor dashboard. API keys you paste stay in your Keychain (Credential
   Manager / keyring on Windows and Linux) and go only to their provider. Usaige never sees your password, never
   signs in as another app, never reads other apps' data, and talks only to the provider (plus GitHub at
-  launch and every hour to check for a new version, which you can switch off). No server, no account, no analytics.
+  launch and every hour to check for a new version, which you can switch off, and to download one when you click
+  **Update now**). No server, no account, no analytics.
 - 🧩 **Grouped by provider.** Menu bar dropdown and widgets show each provider's meters side by side.
 - 🖥️ **Native.** macOS menu bar app (AppKit + SwiftUI) with a sandboxed WidgetKit widget, universal (Apple Silicon
   and Intel).
@@ -81,7 +82,8 @@ Then click **Connect** next to a provider and add the **AI usage** widget from t
    - **Copilot, ElevenLabs and the pay-as-you-go providers**: paste a key (and for some, a monthly budget). See
      [docs/providers.md](docs/providers.md) for which key each one needs.
 
-Switch on **Open at login** at the top of the window to start Usaige in the background when you log in.
+Switch on **Open at login** at the top of the window to start Usaige in the background when you log in. When a new version
+is out, Usaige tells you: see [How do I get new versions?](docs/faq.md#how-do-i-get-new-versions)
 
 ## Build from source
 

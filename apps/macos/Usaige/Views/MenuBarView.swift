@@ -65,18 +65,11 @@ struct MenuBarView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
-            if let update = model.availableUpdate, let url = URL(string: update.url) {
+            if let copy = model.updateCopy {
                 Divider()
-                Link(destination: url) {
-                    Label("Usaige \(update.version) is available", systemImage: "arrow.down.circle")
-                        .font(.callout.weight(.medium))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .foregroundStyle(Color.accentColor)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .help("Opens the release page on GitHub.")
+                updateRow(copy)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
             }
 
             if let last = model.lastRefresh, !model.connectedProviders.isEmpty {
@@ -90,6 +83,32 @@ struct MenuBarView: View {
         }
         .frame(width: 320)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The newer version with its button; while it downloads, how far it is.
+    private func updateRow(_ copy: UpdateCopy) -> some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                Label(copy.line, systemImage: "arrow.down.circle")
+                    .font(.callout.weight(.medium))
+                    .foregroundStyle(copy.isError ? Color.usageAmber : Color.accentColor)
+                Spacer(minLength: 4)
+                if case let .downloading(done, total) = model.updateStage {
+                    Text(UpdateCopy.percent(done, total).map { "\($0)%" } ?? "")
+                        .font(.callout.weight(.medium).monospacedDigit())
+                        .foregroundStyle(Color.accentColor)
+                } else if copy.action != nil {
+                    Button(copy.shortButton ?? copy.button) { model.runUpdate() }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                        .help(copy.button)
+                }
+            }
+            if case let .downloading(done, total) = model.updateStage {
+                ProgressView(value: total > 0 ? min(Double(done) / Double(total), 1) : 0)
+                    .controlSize(.small)
+            }
+        }
     }
 }
 

@@ -10,6 +10,7 @@
   --line: rgba(0, 0, 0, 0.1);
   --track: rgba(0, 0, 0, 0.08);
   --accent: #008994;
+  --on-accent: #ffffff;
   --claude: #d97757;
   --cursor: var(--text);
   --danger: #e5484d;
@@ -36,6 +37,7 @@
     --line: rgba(255, 255, 255, 0.1);
     --track: rgba(255, 255, 255, 0.1);
     --accent: #51ccd7;
+    --on-accent: #06282b;
     --danger: #e5484d;
     --warning: #fb923c;
     --amber: #fb923c;
@@ -95,6 +97,13 @@ button.small { padding: 2px 9px; font-size: 12px; }
 }
 .app-icon { width: 44px; height: 44px; border-radius: 10px; }
 .header .update { margin-left: auto; font-weight: 500; }
+/* While it downloads, the button fills up from the left. */
+.header .update.progress {
+  opacity: 1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  background: linear-gradient(to right, color-mix(in srgb, var(--accent) 45%, transparent) var(--done), var(--button) var(--done));
+}
 .brand { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
 .brand span { color: var(--accent); }
 .tagline { margin: 2px 0 0; color: var(--muted); }
@@ -127,6 +136,8 @@ button.small { padding: 2px 9px; font-size: 12px; }
 /* The status goes under the title when it doesn't fit next to it. */
 .wide .setting-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
 .setting-title small { color: var(--muted); font-size: 12px; }
+.text-link { border: none; background: none; padding: 0; color: var(--accent); }
+.text-link:hover:not(:disabled) { background: none; text-decoration: underline; }
 .setting-title small.error-text, .setting-error { color: var(--amber); }
 .setting-error { margin: 6px 2px 0; font-size: 12px; }
 .setting input[role="switch"] { width: 28px; height: 16px; }
@@ -446,7 +457,7 @@ button.choose {
 .money input { width: 130px; }
 .dialog .error { margin-top: 6px; }
 .dialog-buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.primary-button { background: var(--accent); color: #fff; border-color: transparent; }
+.primary-button { background: var(--accent); color: var(--on-accent); border-color: transparent; }
 .primary-button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 85%, black); }
 
 @media (max-width: 500px) {

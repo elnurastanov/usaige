@@ -7,8 +7,8 @@ tray; Android comes later.
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
-- Status: **v1.2.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
-  several accounts and main metric (§3.7, §3.8), hourly update check and Check now (§3.6);
+- Status: **v1.3.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
+  several accounts and main metric (§3.7, §3.8), hourly update check, Check now and Update now (§3.6);
   M2 landing page live**
 
 ## 1. Goals
@@ -152,7 +152,7 @@ only when every app is at X.Y.Z.
 - Clicking the notification opens the menu bar popover (macOS) / the providers window at that provider
   (Windows, Linux). macOS asks for notification permission at launch while alerts are on.
 
-### 3.6 Update check (1.0)
+### 3.6 Update check (1.0) and Update now (1.3)
 - **Check for updates** (settings box, default on): at launch and every hour, the app asks
   `GET api.github.com/repos/elnurastanov/usaige/releases/latest` (core `update_check_request` /
   `update_parse_latest`; drafts and pre-releases don't count). It looks every 5 minutes whether an hour has passed
@@ -160,13 +160,46 @@ only when every app is at X.Y.Z.
   after sleep. **Check now**, next to the switch, asks right away, also while the switch is off.
 - GitHub allows 60 of these requests an hour per internet address. A request that never reached GitHub is tried again
   after 5 minutes; after an error from GitHub the hourly check waits the full hour.
-- The line under the title: "Asking GitHub for the latest release…" · "Up to date · checked <relative time>" · "Usaige X.Y.Z is available · checked …" · in amber "Can't reach GitHub" / "GitHub can't answer",
+- The line under the title: "Asking GitHub for the latest release…" · "Up to date · checked <relative time>" · in amber "Can't reach GitHub" / "GitHub can't answer",
   with " · last checked …" · "Automatic checks are off · last checked …".
-- A newer version shows **Usaige X.Y.Z is available** at the top right of the window, above the footer of the menu bar /
-  tray popover, and in the tray menu on GNOME. It opens that release's page on GitHub (only
-  `github.com/elnurastanov/usaige/releases/…` URLs). Usaige never downloads or installs anything. The finding is kept
+- A newer version shows an update button at the top right of the window, a line with a button above the footer of the
+  menu bar / tray popover, and a line in the tray menu on GNOME. The finding is kept
   with the version that was running (macOS `updates.found`, Windows/Linux `settings.json`), so it survives a restart and
   goes away once Usaige is updated. Switching the check off clears it. Not in demo mode.
+
+**Update now.** Two clicks; Usaige never downloads, installs or restarts by itself.
+
+| Button | Status next to "Check for updates" |
+|---|---|
+| **Update now** | X.Y.Z is available · What's new (the release page) |
+| Downloading 42% (disabled) | Downloading X.Y.Z · 1.2 of 2.8 MB; **Check now** becomes **Cancel** |
+| **Restart to update** (.deb / .rpm: **Install and restart**) | X.Y.Z is ready · What's new |
+| none, after the restart | Updated to X.Y.Z · What's new (until the next **Check now**) |
+| **Try again** | amber: Download stopped / Failed the safety check, so it was deleted / Couldn't install X.Y.Z; with **Open release page** |
+| **Open release page** | X.Y.Z is available; this copy can't update itself, or the release isn't signed |
+
+- The first click downloads `Usaige.<extension>.minisig`, then `Usaige.<extension>`, from
+  `github.com/elnurastanov/usaige/releases/download/vX.Y.Z/` (core `update_download`; redirects are followed, https only,
+  no key or cookie is sent).
+- The core checks the minisign signature (`update_verify`): by a key in `core/update-keys.txt` (the main key and an
+  offline spare, see SECURITY.md), with the signed comment `usaige X.Y.Z Usaige.<extension>`. A build without keys only
+  opens the release page. The file is checked again right before it is installed.
+- **Windows:** the installer, passive (`/P /UPDATE /R`); it starts the new version.
+- **Linux .deb / .rpm:** `pkexec` with apt-get, dnf or zypper, only when that package owns `/usr/bin/usaige`. The system asks
+  for the password. The administrator part copies the file first and compares its SHA-256. Closing the password window
+  leaves the update ready.
+- **Linux AppImage:** the file is replaced where it is, under its own name; a copy unpacked by `install.sh` gets the new
+  folder. The user must be able to write next to it.
+- **macOS:** `Usaige.dmg` is mounted, `codesign --verify` and the version are checked, and the app is replaced where it
+  is. **Off for now** (`Updater.isOnByDefault`): the button opens the release page.
+  `defaults write app.usaige updates.selfInstall -bool true` switches it on for a test, but only where the user can write
+  to the app and its folder, and only without macOS's download mark (`com.apple.quarantine`), as `install.sh` leaves it
+  (`Updater.canInstall`). An ad-hoc signed copy in `~/Applications` replaced itself on macOS 27.3, before the check for
+  the mark was added. Not tried yet: the version with that check, `/Applications` as an administrator, and a copy
+  downloaded in a browser.
+- After a restart Usaige compares its version with the one that was being installed (`updates.installing` /
+  `installingUpdate`) and says whether it worked.
+- Debug builds for Windows and Linux can try an update from a local server: `USAIGE_UPDATE_TEST` (`updater.rs`).
 
 ### 3.7 Several accounts of one provider
 - **Add account** (small button, bottom right of the provider's last card, once one of its accounts is connected)
@@ -353,8 +386,8 @@ providers), and signing in with other apps' client ids.
 Rules (hard requirements):
 - **Never sign in as another app** (no borrowed client ids, redirect URIs, user agents or client-type headers).
 - **Never read other apps' credentials** (Keychain items, files, databases).
-- No Usaige server, no analytics, no crash reporting. Besides providers, the only request is the hourly update
-  check to GitHub (§3.6), which the user can switch off. Stored on the computer only: usage numbers, plan name and account
+- No Usaige server, no analytics, no crash reporting. Besides providers, the only requests are the hourly update
+  check to GitHub (§3.6), which the user can switch off, and the download when the user clicks **Update now**. Stored on the computer only: usage numbers, plan name and account
   email (`usage.json`), Usaige's own Cursor key and the keys the user pasted into Usaige (Keychain; on
   Windows/Linux see §4.4). A pasted key is sent only to its provider's API host.
 - Usaige signs a CLI out only in a folder it made for an added account (§3.7), never the user's own sign-in.
@@ -593,7 +626,8 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 - GitHub Releases, built by `.github/workflows/release.yml` on `v*` tags (tag must equal the app version).
   Files are named `Usaige.<extension>`, the same in every release, so `releases/latest/download/Usaige.<extension>`
   always gets the newest one (the site and the install scripts depend on these names). Each has a `.sha256` holding
-  the hash and the bare file name.
+  the hash and the bare file name, and a `.minisig` signature for **Update now** (§3.6), made by the `sign` job with
+  `scripts/sign-release.sh`. No release is published without them.
   - macOS: `Usaige.dmg` (0.1.0 still has its old name, `Usaige-0.1.0-macos.dmg`)
   - Windows (from 0.3): `Usaige.exe` (NSIS, per-user install, no admin rights; x64)
   - Linux (from 0.3, x86-64): `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage`

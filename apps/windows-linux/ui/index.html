@@ -15,8 +15,7 @@
       <h1 class="brand">Us<span>ai</span>ge</h1>
       <p class="tagline" id="tagline">Your AI limits and spend in one place.</p>
     </div>
-    <button id="update" type="button" class="primary-button update" hidden
-      title="Opens the release page on GitHub. Download the new version there and install it over this one."></button>
+    <button id="update" type="button" class="primary-button update" hidden></button>
   </header>
 
   <section class="settings">
@@ -45,7 +44,7 @@
         <svg class="setting-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v8"/><path d="M8.5 12.5 12 16l3.5-3.5"/></svg>
         <label class="setting-title" for="check-updates">
           <span id="updates-title">Check for updates</span>
-          <small id="updates-detail"></small>
+          <small id="updates-detail" role="status"><span id="updates-text"></span><button id="update-page" type="button" class="text-link" title="Opens the release page on GitHub." hidden></button></small>
         </label>
         <button id="check-now" type="button" class="small check-now" title="Ask GitHub now whether a newer Usaige is out.">Check now</button>
         <input type="checkbox" role="switch" id="check-updates" aria-labelledby="updates-title">

@@ -53,6 +53,7 @@
     "Several accounts per provider (all except Gemini), each with its own name, alerts and budget",
     "A main metric you choose for each account",
     "Opens at login and checks for new versions",
+    "Updates in two clicks on Windows and Linux, with signed installers",
     "Notifications at 80% and 95% of a limit or budget",
     "Menu bar on macOS, system tray on Windows and Linux, macOS desktop widgets",
     "No Usaige server or account, no tracking"
@@ -407,6 +408,18 @@ h1 span { color: var(--accent); }
 }
 .rp-foot { padding: 9px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .narrow .panel-top .clock { display: none; }
+/* popover.css .pop-update, and the same line at the next steps, each on a card of its own */
+.rp-update { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 14px;
+             border-top: 1px solid var(--line); color: var(--accent); font-weight: 500; }
+.rp-update svg { width: 16px; height: 16px; flex: none; }
+.rp-update span { flex: 1; min-width: 0; }
+.rp-update b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.rp-update .rp-bar { --brand: var(--accent); flex: 1 0 100%; }
+.rp-update i.go { font-style: normal; padding: 2px 9px; border-radius: 7px; font-size: 12px; background: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { .rp-update i.go { color: #06282b; } }
+.up-steps { position: absolute; left: 24px; bottom: 24px; display: grid; gap: 12px; }
+.up-steps .rp-update { border-top: 0; }
+.narrow .up-steps { left: auto; right: 8px; bottom: 20px; }
 
 /* Widgets */
 .desk-widgets { position: absolute; left: 0; right: 0; top: 26px; bottom: 0; display: flex; align-items: center; justify-content: center; gap: 16px; }
@@ -644,6 +657,7 @@ footer a:hover { color: var(--fg); }
     <symbol id="cc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="6" rx="3"/><rect x="3" y="13" width="18" height="6" rx="3"/></g><circle cx="7" cy="8" r="1.8" fill="currentColor"/><circle cx="17" cy="16" r="1.8" fill="currentColor"/></symbol>
     <symbol id="bell" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></g></symbol>
     <symbol id="sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/></g></symbol>
+    <symbol id="update" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v8"/><path d="M8.5 12.5 12 16l3.5-3.5"/></g></symbol>
     <symbol id="refresh" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></symbol>
   </defs>
 </svg>
@@ -669,7 +683,7 @@ footer a:hover { color: var(--fg); }
       </svg>
     </div>
     <div class="wrap">
-      <span class="pill"><i>v1.2</i> Hourly update checks, compact settings</span>
+      <span class="pill"><i>v1.3</i> Update now on Windows and Linux</span>
       <h1>Your AI limits,<br><span>at a glance.</span></h1>
       <p class="lead">Your AI plans and API spend, in your menu bar or tray.</p>
       <!-- One install command per system; the script picks the right download. Without JavaScript only macOS shows. -->
@@ -1074,10 +1088,49 @@ footer a:hover { color: var(--fg); }
       </div>
     </div>
 
+    <!-- 7 · Update now (SPEC §3.6): the popover's update line at each step, as popover.js writes it. -->
+    <div class="feature">
+      <div class="text">
+        <h2>Update in two clicks.</h2>
+        <p>On Windows and Linux, Update now downloads the new version and checks its signature. Restart when it suits you: nothing installs by itself. On macOS, the button opens the release page.</p>
+      </div>
+      <div class="visual wall-lnx" data-narrow="fluid" role="img" aria-label="The Usaige popover in a Linux panel with an Update now button, then the download at 42%, then a Restart button">
+        <div class="canvas">
+          <div class="panel-top lnx-ui">
+            <div class="workspaces" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+            <span class="clock">Mon Dec 14 9:41</span>
+            <div class="tb-tray">
+              <span class="tray-icon open"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="#21A9B5" stroke-opacity=".3" stroke-width="1.6"/>
+                <circle cx="8" cy="8" r="6.6" fill="none" stroke="#21A9B5" stroke-width="1.6" pathLength="100" stroke-dasharray="47 100" transform="rotate(-90 8 8)"/>
+                <text x="8" y="10.8" text-anchor="middle" font-size="7.6" font-weight="700" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width="1.2" paint-order="stroke" font-family="Cantarell, 'Noto Sans', sans-serif">32</text></svg></span>
+              <svg class="glyph"><use href="#wifi"/></svg>
+              <svg class="glyph"><use href="#volume"/></svg>
+              <svg class="glyph" style="width:20px"><use href="#battery"/></svg>
+            </div>
+          </div>
+          <div class="tray-pop rp lnx">
+            <header class="rp-head"><span class="rp-brand">Us<span>ai</span>ge</span><span class="rp-icon"><svg><use href="#refresh"/></svg></span></header>
+            <div class="rp-sections">
+              <section class="rp-sec">
+                <div class="rp-sec-head"><svg><use href="#cursor"/></svg><strong>Cursor</strong><span class="rp-plan">Team</span><svg class="fav"><use href="#star-fill"/></svg></div>
+                <div class="rp-meter"><div class="rp-top"><span>Included usage</span><b>32%</b></div><div class="rp-bar"><i style="--w:32%"></i></div><span class="rp-muted">resets in 14d 2h</span></div>
+              </section>
+            </div>
+            <div class="rp-update"><svg><use href="#update"/></svg><span>Usaige 1.3.1 is available</span><i class="go">Update now</i></div>
+            <footer class="rp-foot">Usage updated 9:41 AM</footer>
+          </div>
+          <div class="up-steps">
+            <div class="rp lnx"><div class="rp-update"><svg><use href="#update"/></svg><span>Downloading 1.3.1</span><b>42%</b><div class="rp-bar"><i style="--w:42%"></i></div></div></div>
+            <div class="rp lnx"><div class="rp-update"><svg><use href="#update"/></svg><span>Usaige 1.3.1 is ready</span><i class="go">Restart</i></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="feature">
       <div class="text">
         <h2>Private by design.</h2>
-        <p>Straight from your computer to each provider, plus GitHub to check for a new version at launch and every hour, which you can turn off. Keys you paste stay in your system's keychain. No server. No tracking.</p>
+        <p>Straight from your computer to each provider, plus GitHub to check for a new version at launch and every hour, which you can turn off, and to download it when you click Update now. Keys you paste stay in your system's keychain. No server. No tracking.</p>
       </div>
       <div class="visual" role="img" aria-label="Your computer talks directly to each provider and to GitHub, with no Usaige server in between">
         <svg class="flow-svg" viewBox="0 0 680 332" preserveAspectRatio="xMidYMid meet">

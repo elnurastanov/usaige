@@ -38,9 +38,18 @@ and alerts still cover every limit.
 
 ### How do I get new versions?
 With **Check for updates** on (the default), Usaige asks GitHub at launch and every hour whether a newer release
-exists; **Check now** asks right away. When one does, a button at the top of the window and a line in the menu bar or
-tray popover open its release page. Usaige never downloads or installs anything
-by itself: run the install line again or download the new version from the release page.
+exists; **Check now** asks right away. When one does, **Update now** appears at the top of the window and in the menu
+bar or tray popover:
+
+1. **Update now** downloads the new version and checks that it really comes from Usaige.
+2. **Restart to update** installs it and starts it. Until you click that, nothing changes: Usaige never downloads,
+   installs or restarts by itself.
+
+Installed as a `.deb` or `.rpm`, the second button is **Install and restart**, and your system asks for your password.
+
+The button says **Open release page** when Usaige can't replace itself: on macOS for now, when you built it from source,
+or when it is in a folder you can't write to. Then run the install line again or download the new version from the
+release page. Versions up to 1.2.0 don't have the button yet, so update those the same way once more.
 
 ### Why does a card say "Data runs a few minutes behind"?
 Cost reports from the Claude API, OpenAI API and Higgsfield are updated by the provider every few minutes, so the
@@ -57,6 +66,7 @@ plans and the Higgsfield app's credits). Ideas and requests are welcome as
 ### What does Usaige send, and where?
 - To each provider you connect: the usage request, with your key or through the provider's own tool.
 - To GitHub, at launch and every hour while **Check for updates** is on, and when you click **Check now**: a request for the latest release.
+- To GitHub, when you click **Update now**: the download of the new version.
 
 Nothing else. There is no Usaige server, no account and no analytics. Keys you paste stay in your Keychain
 (Credential Manager on Windows, your keyring on Linux) and are sent only to their provider.

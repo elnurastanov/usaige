@@ -52,6 +52,10 @@ final class AppModel: ObservableObject {
     /// "Check for updates" (at launch and every hour, GitHub releases) and what it found.
     @Published private(set) var checkForUpdates: Bool
     @Published private(set) var availableUpdate: UpdateInfo?
+    /// What "Update now" is doing with `availableUpdate`.
+    @Published private(set) var updateStage = UpdateStage.page
+    /// The update this start completed ("Updated to 1.3.0"), until the next "Check now".
+    @Published private(set) var completedUpdate: UpdateInfo?
     @Published private(set) var isCheckingForUpdate = false
     /// The last check that worked.
     @Published private(set) var lastUpdateCheck: Date?
@@ -61,6 +65,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var lastCheckWasManual = false
     /// When GitHub last answered since the app started, also with an error (unix seconds).
     private var lastUpdateAnswer: Int64?
+    private var updateTask: Task<Void, Never>?
+    private var downloadedUpdate: Updater.Downloaded?
     /// Asks the window to scroll to a provider's card (a click on its row in the popover).
     @Published var focusedProvider: AccountID?
 
@@ -91,13 +97,16 @@ final class AppModel: ObservableObject {
         alertSound = d.object(forKey: "alerts.sound95") as? Bool ?? true
         checkForUpdates = d.object(forKey: "updates.check") as? Bool ?? true
         if !isDemo {
-            availableUpdate = Self.savedUpdate(d)
+            let update = Self.savedUpdate(d)
+            availableUpdate = update
+            updateStage = Self.firstStage(update)
             lastUpdateCheck = (d.object(forKey: "updates.lastCheck") as? Double).map { Date(timeIntervalSince1970: $0) }
         }
         #if DEBUG
         // Design reviews: `USAIGE_SNAPSHOT_UPDATE=1.0.0` shows the update button.
         if let version = ProcessInfo.processInfo.environment["USAIGE_SNAPSHOT_UPDATE"] {
             availableUpdate = UpdateInfo(version: version, url: "https://github.com/elnurastanov/usaige/releases/latest")
+            updateStage = .available
         }
         #endif
         // Every provider's first account, each followed by the ones the user added.
@@ -140,6 +149,7 @@ final class AppModel: ObservableObject {
         lastRefresh = demo || saved.updatedAt == .distantPast ? nil : saved.updatedAt
         favorite = UserDefaults.standard.string(forKey: "favoriteProvider").flatMap(AccountID.init(key:))
         for id in ids { providers[id] = makeProvider(id) }
+        if !isDemo { finishUpdate(d) }
         updateLastAlerts()
         startTimer()
         Task { await refreshAll() }
@@ -386,6 +396,7 @@ final class AppModel: ObservableObject {
             lastUpdateAnswer = nil // look right away
             Task { await checkForUpdateIfDue() }
         } else {
+            cancelUpdate()
             availableUpdate = nil
             defaults.removeObject(forKey: "updates.found")
         }
@@ -402,8 +413,9 @@ final class AppModel: ObservableObject {
 
     /// Asks GitHub for the latest release. `manual`: "Check now", which works also while the hourly check is off.
     func checkForUpdate(manual: Bool) async {
-        guard !isDemo, !isCheckingForUpdate else { return }
+        guard !isDemo, !isCheckingForUpdate, !updateStage.isBusy else { return }
         isCheckingForUpdate = true
+        if manual { completedUpdate = nil }
         defer { isCheckingForUpdate = false }
         let r = await HTTP.send(updateCheckRequest())
         if r.status != 0 { lastUpdateAnswer = Int64(Date().timeIntervalSince1970) }
@@ -420,20 +432,133 @@ final class AppModel: ObservableObject {
         lastCheckWasManual = manual
         lastUpdateCheck = .now
         defaults.set(Date().timeIntervalSince1970, forKey: "updates.lastCheck")
+        // Another version than the one that is downloaded or failed starts afresh, and so does one that had no signed file.
+        if update?.version != availableUpdate?.version || updateStage == .page {
+            updateStage = Self.firstStage(update)
+            downloadedUpdate = nil
+        }
         availableUpdate = update
-        if let update, let data = try? JSONEncoder().encode(["version": update.version, "url": update.url, "from": Self.version]) {
-            defaults.set(data, forKey: "updates.found")
+        Self.save(update, "updates.found")
+    }
+
+    // MARK: Updating
+
+    /// "Update now" and "Try again": downloads the update and checks it. Installing takes another click.
+    func downloadUpdate() {
+        guard let update = availableUpdate, !updateStage.isBusy, updateStage != .ready,
+              let from = Self.download(update) else { return }
+        updateStage = .downloading(done: 0, total: 0)
+        updateTask = Task { [weak self] in
+            do {
+                let file = try await Updater.fetch(from) { [weak self] done, total in
+                    Task { @MainActor in self?.updateProgress(done, total) }
+                }
+                guard !Task.isCancelled else { return }
+                self?.downloadedUpdate = file
+                self?.updateStage = .ready
+            } catch {
+                guard !Task.isCancelled else { return }
+                log.warning("update download failed: \(String(describing: error))")
+                let problem = error as? Updater.Problem ?? .stopped
+                self?.updateStage = problem == .missing ? .page : .failed(problem)
+            }
+        }
+    }
+
+    /// Whole percents only: every change redraws the window and the menu bar item.
+    private func updateProgress(_ done: Int64, _ total: Int64) {
+        guard case let .downloading(oldDone, oldTotal) = updateStage,
+              oldTotal != total || UpdateCopy.percent(oldDone, total) != UpdateCopy.percent(done, total) else { return }
+        updateStage = .downloading(done: done, total: total)
+    }
+
+    /// Stops a download that is running. What there is of it is deleted.
+    func cancelUpdate() {
+        guard case .downloading = updateStage else { return }
+        updateTask?.cancel()
+        updateTask = nil
+        updateStage = .available
+    }
+
+    /// "Restart to update": replaces the app, quits and opens the new version. Only ever from a click.
+    func installUpdate() {
+        guard updateStage == .ready, let file = downloadedUpdate else { return }
+        updateStage = .installing
+        Self.save(availableUpdate, "updates.installing")
+        Task {
+            do {
+                try await Updater.install(file)
+                Updater.restart()
+            } catch {
+                log.warning("update not installed: \(String(describing: error))")
+                defaults.removeObject(forKey: "updates.installing")
+                downloadedUpdate = nil
+                updateStage = .failed(error as? Updater.Problem ?? .notInstalled)
+            }
+        }
+    }
+
+    /// What the update button does now.
+    func runUpdate() {
+        guard let update = availableUpdate else { return }
+        switch updateCopy?.action {
+        case .openPage: openReleasePage(update)
+        case .download: downloadUpdate()
+        case .install: installUpdate()
+        case nil: break
+        }
+    }
+
+    func openReleasePage(_ update: UpdateInfo) {
+        if let url = URL(string: update.url) { NSWorkspace.shared.open(url) }
+    }
+
+    /// nil when there is no newer version.
+    var updateCopy: UpdateCopy? {
+        availableUpdate.map { UpdateCopy(version: $0.version, current: Self.version, stage: updateStage) }
+    }
+
+    private static func download(_ update: UpdateInfo) -> UpdateDownload? {
+        Updater.canInstall ? updateDownload(version: update.version, package: .macDmg) : nil
+    }
+
+    private static func firstStage(_ update: UpdateInfo?) -> UpdateStage {
+        guard let update, download(update) != nil else { return .page }
+        return .available
+    }
+
+    /// After a start: whether the update that was being installed when Usaige last quit is this version.
+    private func finishUpdate(_ d: UserDefaults) {
+        let note = Self.savedNote(d, "updates.installing")
+        d.removeObject(forKey: "updates.installing")
+        Updater.cleanUp()
+        guard let note else { return }
+        if note.update.version == Self.version {
+            completedUpdate = note.update
+        } else if note.from == Self.version, note.update.version == availableUpdate?.version, updateStage == .available {
+            updateStage = .failed(.notInstalled)
+        }
+    }
+
+    /// Keeps a release together with the version that is running now.
+    private static func save(_ update: UpdateInfo?, _ key: String) {
+        if let update, let data = try? JSONEncoder().encode(["version": update.version, "url": update.url, "from": version]) {
+            UserDefaults.standard.set(data, forKey: key)
         } else {
-            defaults.removeObject(forKey: "updates.found")
+            UserDefaults.standard.removeObject(forKey: key)
         }
     }
 
     /// What an earlier check found, until the app itself is updated.
     private static func savedUpdate(_ d: UserDefaults) -> UpdateInfo? {
-        guard let data = d.data(forKey: "updates.found"),
-              let found = try? JSONDecoder().decode([String: String].self, from: data),
-              let version = found["version"], let url = found["url"], found["from"] == Self.version else { return nil }
-        return UpdateInfo(version: version, url: url)
+        savedNote(d, "updates.found").flatMap { $0.from == version ? $0.update : nil }
+    }
+
+    private static func savedNote(_ d: UserDefaults, _ key: String) -> (update: UpdateInfo, from: String)? {
+        guard let data = d.data(forKey: key),
+              let note = try? JSONDecoder().decode([String: String].self, from: data),
+              let version = note["version"], let url = note["url"], let from = note["from"] else { return nil }
+        return (UpdateInfo(version: version, url: url), from)
     }
 
     private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
