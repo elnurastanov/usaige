@@ -5336,7 +5336,7 @@ dependencies = [
 
 [[package]]
 name = "usaige-core"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "minisign-verify",
  "serde_json",
@@ -5346,7 +5346,7 @@ dependencies = [
 
 [[package]]
 name = "usaige-desktop"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "base64 0.22.1",
  "dirs",

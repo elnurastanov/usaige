@@ -7,8 +7,8 @@ tray; Android comes later.
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
-- Status: **v1.2.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
-  several accounts and main metric (§3.7, §3.8), hourly update check and Check now (§3.6);
+- Status: **v1.3.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
+  several accounts and main metric (§3.7, §3.8), hourly update check, Check now and Update now (§3.6);
   M2 landing page live**
 
 ## 1. Goals
@@ -152,7 +152,7 @@ only when every app is at X.Y.Z.
 - Clicking the notification opens the menu bar popover (macOS) / the providers window at that provider
   (Windows, Linux). macOS asks for notification permission at launch while alerts are on.
 
-### 3.6 Update check (1.0)
+### 3.6 Update check (1.0) and Update now (1.3)
 - **Check for updates** (settings box, default on): at launch and every hour, the app asks
   `GET api.github.com/repos/elnurastanov/usaige/releases/latest` (core `update_check_request` /
   `update_parse_latest`; drafts and pre-releases don't count). It looks every 5 minutes whether an hour has passed

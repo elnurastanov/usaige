@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release gets security fixes. Today that is **1.2.x** on macOS, Windows and Linux.
+Only the latest release gets security fixes. Today that is **1.3.x** on macOS, Windows and Linux.
 
 ## Reporting a vulnerability
 
