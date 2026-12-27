@@ -8,6 +8,9 @@ name: Release
 # the tag's version.
 # The release is published only after all three builds succeed, so install.sh / install.ps1, which download the
 # latest release, never find one without their installer.
+# The landing page (site/) goes live last, as it is at the tag, and only when the release is out. Merging to main doesn't
+# publish it. A failed deploy leaves the release and its notes as they are; "Re-run failed jobs" tries only the
+# website again.
 on:
   push:
     tags: ["v*"]
@@ -161,3 +164,52 @@ jobs:
         with:
           files: dist/*
           generate_release_notes: ${{ steps.notes.outputs.generate }}
+
+  # Repository settings → Secrets and variables → Actions:
+  #   secret   CLOUDFLARE_API_TOKEN    may edit Workers scripts in the one account, nothing else
+  #   secret   CLOUDFLARE_ACCOUNT_ID
+  #   variable SITE_URL                the page's public address (see site/build.sh)
+  website:
+    name: Website
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: website # one deploy at a time
+    env:
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the settings
+        env:
+          TOKEN_SET: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+          ACCOUNT_SET: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        run: |
+          missing=""
+          [ "$TOKEN_SET" = true ] || missing="$missing CLOUDFLARE_API_TOKEN (secret)"
+          [ "$ACCOUNT_SET" = true ] || missing="$missing CLOUDFLARE_ACCOUNT_ID (secret)"
+          [ -n "$SITE_URL" ] || missing="$missing SITE_URL (variable)"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing in Settings → Secrets and variables → Actions:$missing"; exit 1
+          fi
+      # Re-running an older release must not bring its page back.
+      - name: Check this is the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A release published a moment ago can take a little while to become the latest one.
+          for wait in 0 10 20; do
+            sleep "$wait"
+            latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" || latest=""
+            if [ "$latest" = "$GITHUB_REF_NAME" ]; then echo "$latest is the latest release"; exit 0; fi
+          done
+          echo "::error::The latest release is ${latest:-unknown}, not $GITHUB_REF_NAME: website not deployed"
+          exit 1
+      # wrangler.jsonc has the build (site/build.sh), which reads SITE_URL. The routes stay in Cloudflare's dashboard.
+      - name: Deploy to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: npx --yes wrangler@4.177.0 deploy

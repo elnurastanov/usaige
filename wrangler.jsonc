@@ -1,6 +1,6 @@
 // Cloudflare Worker that serves the website (site/) as static assets.
-// Workers Builds runs the build first; SITE_URL (the public address) is a build variable set in the dashboard,
-// and routes are set there too, so this file doesn't name the domain.
+// .github/workflows/release.yml deploys it after a release; wrangler runs the build first. SITE_URL (the public
+// address) is a variable in GitHub's Actions settings, and routes are set in Cloudflare's dashboard, so this file doesn't name the domain.
 {
   "name": "usaige",
   "compatibility_date": "2026-12-01",

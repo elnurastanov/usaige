@@ -7,8 +7,8 @@ tray; Android comes later.
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
-- Status: **v1.1.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
-  several accounts and main metric (§3.7, §3.8);
+- Status: **v1.2.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
+  several accounts and main metric (§3.7, §3.8), hourly update check and Check now (§3.6);
   M2 landing page live**
 
 ## 1. Goals
@@ -30,7 +30,7 @@ Non-goals (for now): team dashboards, historical analytics, cost optimisation ad
 | M3 — More providers | 0.4.x | Codex (ChatGPT plans), GitHub Copilot, Gemini (Google AI plans), OpenRouter; pay-as-you-go spend (Claude API, OpenAI API, OpenRouter) with pasted keys; alerts at 80/95% (§3.5, §6.3–6.8) |
 | M4 — Windows & Linux | 0.3.x | Tray apps (Tauri) on the same Rust core; `.exe`, `.deb`, `.rpm`, `.AppImage` (§4.4) |
 | M5 — 1.0 (desktop) | 1.0.0 | DeepSeek, xAI, ElevenLabs, Higgsfield (§6.9–6.12); open at login; update check (§3.6); clearer errors; docs (`docs/`) |
-| M6 — Android (last) | 1.1.x | Kotlin app + home-screen widget (Glance); shows usage shared from the user's computer (LAN / Tailscale pairing) — the phone never signs in to providers; `.apk` + Google Play |
+| M6 — Android (last) | not set | Kotlin app + home-screen widget (Glance); shows usage shared from the user's computer (LAN / Tailscale pairing) — the phone never signs in to providers; `.apk` + Google Play |
 
 Desktop first: Android and computer → phone sharing come after the desktop 1.0.
 
@@ -625,9 +625,12 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   app. No sudo. curl downloads carry no quarantine mark, so Gatekeeper doesn't block the first launch; users trust
   the script and the GitHub release instead. App ↔ widget sharing stays a file with a
   sandbox exception (an App Group would need a Team ID).
-- **Website** (`site/`): one static page, deployed by Cloudflare (Worker with static assets, Git integration on
-  `main`); `wrangler.jsonc` pins the build (`bash site/build.sh`) and the assets directory (`_site`). The script copies `site/` and fills
-  `__SITE_URL__` from the project's `SITE_URL` variable, so the repository doesn't name the domain; when `SITE_URL`
+- **Website** (`site/`): one static page on Cloudflare (Worker with static assets). Merging to `main` doesn't put it
+  live: the last job of `release.yml` does, as the page is at the tag, once the release is published. So landing page
+  changes are merged before the tag of the version they describe. If only that job fails, the release stays as it is
+  and "Re-run failed jobs" deploys the page. `wrangler.jsonc` pins the build (`bash site/build.sh`) and the assets
+  directory (`_site`). The script copies `site/` and fills `__SITE_URL__` from the `SITE_URL` variable (GitHub's Actions
+  settings, next to the Cloudflare token), so the repository doesn't name the domain; when `SITE_URL`
   has a path (`/usaige`) the page goes to `_site/usaige/`, so a route `<domain>/usaige*` serves it directly
   (`/usaige` redirects to `/usaige/`). `_headers` sets the security headers; `sitemap.xml`, `og.png` (1200×630 link
   preview) and JSON-LD `SoftwareApplication` cover search and sharing. Nothing on the page changes per release: the
@@ -645,8 +648,7 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
   - Only what a pull request changes is checked and built (job "Detect changes"): `core/`, `Cargo.toml`,
     `Cargo.lock` or `.github/` → everything; `apps/macos/` → audit and macOS build; `apps/windows-linux/` → audit,
     Windows/Linux tests and installers; the site, docs and install scripts → nothing on GitHub. The other jobs are
-    skipped, which counts as passed for required checks. The website builds on Cloudflare (Workers Builds), whose
-    build watch paths are `site/*` and `wrangler.jsonc`.
+    skipped, which counts as passed for required checks.
   - Pull requests (`ci.yml`): macOS app build on `macos-26-intel` (Xcode 26+ is needed for the `.icon` app icon; Intel
     because GitHub is short of Apple silicon runners and cancels jobs that wait 15 minutes; the app is universal);
     Windows/Linux installers on `ubuntu-22.04` (`.deb`, `.rpm`, `.AppImage`) and `windows-latest` (NSIS `.exe`),
@@ -656,7 +658,7 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
     through pull requests); first a check that the tagged commit is on `main` and every app is at the tag's version.
     The builds upload their files as artifacts; one publishing job, the only one that may write to the repository,
     checks the checksums and creates the release with all of them. Notes already written on the release or its draft are
-    kept; GitHub generates them only when there are none.
+    kept; GitHub generates them only when there are none. Then the website goes live (§9).
 - Dependencies: stable releases only (no alpha, beta or staging protocols); GitHub Actions pinned to release commit
   SHAs. CI runs `cargo audit` (RustSec): a known vulnerability fails the build; "unmaintained" notices are only
   reported (today all come from Tauri's GTK3 stack and zbus). Desktop crates follow Tauri's versions where Tauri
