@@ -50,7 +50,7 @@ fn parse_at(status: u16, body: &str, now: i64) -> Result<UsageSnapshot, CoreErro
     let mut meters = vec![UsageMeter {
         id: "credits".into(),
         label: "Credits".into(),
-        used_percent: (limit > 0.0).then(|| used / limit * 100.0),
+        used_percent: (limit > 0.0).then_some(used / limit * 100.0),
         used: Some(used),
         limit: (limit > 0.0).then_some(limit),
         unit: MeterUnit::Requests,
