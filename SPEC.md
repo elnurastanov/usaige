@@ -191,10 +191,12 @@ only when every app is at X.Y.Z.
 - **Linux AppImage:** the file is replaced where it is, under its own name; a copy unpacked by `install.sh` gets the new
   folder. The user must be able to write next to it.
 - **macOS:** `Usaige.dmg` is mounted, `codesign --verify` and the version are checked, and the app is replaced where it
-  is. Only where the user can write to the app and its folder, and only without macOS's download mark
-  (`com.apple.quarantine`), as `install.sh` leaves it; every other copy opens the release page (`Updater.canInstall`).
-  Tried on macOS 27.3 with an ad-hoc signed copy in `~/Applications`. Not tried yet: `/Applications` as an administrator,
-  and a copy downloaded in a browser.
+  is. **Off for now** (`Updater.isOnByDefault`): the button opens the release page.
+  `defaults write app.usaige updates.selfInstall -bool true` switches it on for a test, but only where the user can write
+  to the app and its folder, and only without macOS's download mark (`com.apple.quarantine`), as `install.sh` leaves it
+  (`Updater.canInstall`). An ad-hoc signed copy in `~/Applications` replaced itself on macOS 27.3, before the check for
+  the mark was added. Not tried yet: the version with that check, `/Applications` as an administrator, and a copy
+  downloaded in a browser.
 - After a restart Usaige compares its version with the one that was being installed (`updates.installing` /
   `installingUpdate`) and says whether it worked.
 - Debug builds for Windows and Linux can try an update from a local server: `USAIGE_UPDATE_TEST` (`updater.rs`).

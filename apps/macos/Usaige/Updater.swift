@@ -38,12 +38,17 @@ enum Updater {
         var from: UpdateDownload
     }
 
+    /// Off until it has been tried on more Macs (SPEC.md says what is missing); the button opens the release page.
+    /// To try it: `defaults write app.usaige updates.selfInstall -bool true`
+    private static let isOnByDefault = false
+
     /// Whether this copy can replace itself. The others open the release page.
     static var canInstall: Bool {
+        let on = UserDefaults.standard.object(forKey: "updates.selfInstall") as? Bool ?? isOnByDefault
         let app = Bundle.main.bundleURL
         let files = FileManager.default
         // Debug builds have another bundle id, so a release never fits them.
-        return Bundle.main.bundleIdentifier == "app.usaige" && app.pathExtension == "app"
+        return on && Bundle.main.bundleIdentifier == "app.usaige" && app.pathExtension == "app"
             // Started from a download folder, macOS runs a read-only copy from somewhere else.
             && !app.path.contains("/AppTranslocation/")
             && !isMarkedAsDownloaded(app)
