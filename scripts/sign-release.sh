@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Signs the installers of a release for "Update now" and checks every signature with the key the apps have.
 #   MINISIGN_KEY=<private key file's text> MINISIGN_PASSWORD=<password> scripts/sign-release.sh <folder> <version>
-# Writes <file>.minisig next to each installer. Used by .github/workflows/release.yml.
+# Writes Usaige.minisig with all signatures, one after the other, which the apps read from 1.3.1 on, and
+# <file>.minisig next to each installer, which 1.3.0 reads. Used by .github/workflows/release.yml.
 set -euo pipefail
 
 dir="$1" version="$2"
@@ -18,6 +19,8 @@ key="$(mktemp)"
 trap 'rm -f "$key"' EXIT
 printf '%s\n' "$MINISIGN_KEY" > "$key"
 
+all="$dir/Usaige.minisig"
+: > "$all"
 for name in Usaige.dmg Usaige.exe Usaige.deb Usaige.rpm Usaige.AppImage; do
   file="$dir/$name"
   [ -f "$file" ] || { echo "::error::$name is missing"; exit 1; }
@@ -27,5 +30,6 @@ for name in Usaige.dmg Usaige.exe Usaige.deb Usaige.rpm Usaige.AppImage; do
   signed="$(minisign -V -Q -P "$public" -m "$file" -x "$file.minisig")" || {
     echo "::error::$name isn't signed with the first key in core/update-keys.txt"; exit 1; }
   [ "$signed" = "$comment" ] || { echo "::error::$name is signed as \"$signed\""; exit 1; }
+  cat "$file.minisig" >> "$all"
   echo "$name signed"
 done

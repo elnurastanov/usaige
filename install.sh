@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash
 #
-# Every download is checked against the release's .sha256 file before anything is installed.
+# Every download is checked against the SHA-256 GitHub shows for it on the release before anything is installed.
 #
 # macOS: downloads the .dmg, checks the app's code signature, copies Usaige.app to /Applications (or ~/Applications
 #   when /Applications isn't writable) and opens it. No sudo, nothing else is changed.
@@ -41,14 +41,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# The release tag: latest unless USAIGE_VERSION is set.
+# Reads GitHub's answer about the release in $tmp/release.json: one "key": "value" per line, whatever its layout.
+release_fields() { tr ',{' '\n\n' < "$tmp/release.json"; }
+
+# The release tag: latest unless USAIGE_VERSION is set. Leaves GitHub's answer in $tmp/release.json.
 release_tag() {
   local tag
   if [ -n "${USAIGE_VERSION:-}" ]; then
     tag="v${USAIGE_VERSION#v}"
+    fetch -o "$tmp/release.json" "https://api.github.com/repos/$REPO/releases/tags/$tag" ||
+      fail "Couldn't find release $tag: https://github.com/$REPO/releases"
   else
-    tag=$(fetch "https://api.github.com/repos/$REPO/releases/latest" |
-          sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)
+    fetch -o "$tmp/release.json" "https://api.github.com/repos/$REPO/releases/latest" ||
+      fail "Couldn't find the latest release."
+    tag=$(release_fields | awk -F'"' '$2 == "tag_name" { print $4 }')
     [ -n "$tag" ] || fail "Couldn't find the latest release."
   fi
   case "$tag" in v[0-9]*.[0-9]*.[0-9]*) ;; *) fail "Unexpected version: $tag" ;; esac
@@ -60,18 +66,21 @@ sha256_of() {
   else shasum -a 256 "$1" | awk '{print $1}'; fi
 }
 
-# Downloads a release file and its .sha256 into $tmp and checks it.
+# Downloads a release file into $tmp and compares it with the SHA-256 GitHub made when the file was uploaded.
 download() {
   local name="$1" base="https://github.com/$REPO/releases/download/$tag"
   say "Downloading ${name}…"
   if ! fetch -o "$tmp/$name" "$base/$name"; then
     fail "Release $tag has no $name. Builds for this system may not be released yet: https://github.com/$REPO/releases"
   fi
-  fetch -o "$tmp/$name.sha256" "$base/$name.sha256" || fail "Checksum download failed."
   local expected actual
-  expected=$(awk '{print $1; exit}' "$tmp/$name.sha256")
+  # In the answer every file has its "name" before its "digest": "sha256:…".
+  expected=$(release_fields | awk -F'"' -v file="$name" '
+    $2 == "name" { name = $4 }
+    $2 == "digest" && name == file { sub(/^sha256:/, "", $4); print $4 }')
+  [ -n "$expected" ] || fail "GitHub shows no checksum for $name."
   actual=$(sha256_of "$tmp/$name")
-  [ -n "$expected" ] && [ "$expected" = "$actual" ] || fail "Checksum mismatch: the download is damaged or was changed."
+  [ "$expected" = "$actual" ] || fail "Checksum mismatch: the download is damaged or was changed."
 }
 
 # MARK: - macOS

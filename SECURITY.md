@@ -34,11 +34,11 @@ user account on the computer.
 ## How updates are signed
 
 **Update now** installs a file only when its [minisign](https://jedisct1.github.io/minisign/) signature
-(`Usaige.<extension>.minisig` in the release) is by one of the two keys built into the app
+(in the release's `Usaige.minisig`, which has one for each installer) is by one of the two keys built into the app
 ([`core/update-keys.txt`](core/update-keys.txt)) and names that version and that file. So neither a changed file nor an
 older release passed off as a new one is installed, even if someone could change the files of a release.
 
-To check a download yourself, use the first key in that file:
+To check a download yourself, get its own signature (`Usaige.dmg.minisig`) too and use the first key in that file:
 
 ```sh
 minisign -V -P <key> -m Usaige.dmg

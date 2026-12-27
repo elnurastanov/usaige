@@ -12,7 +12,7 @@ aren't marked as coming from the internet.
 ### Windows says "Windows protected your PC" (SmartScreen)
 The Windows installer isn't code-signed. Click **More info**, then **Run anyway**. Or install with the PowerShell
 line in the [README](../README.md#windows-and-linux), which doesn't trigger the warning. Either way, you can check
-the download against its `.sha256` file on the release page.
+the download against the SHA-256 that GitHub shows next to it on the release page.
 
 ### Linux: no tray icon on GNOME (Ubuntu)
 GNOME has no tray by default. Install the "AppIndicator and KStatusNotifierItem Support" extension (Ubuntu ships

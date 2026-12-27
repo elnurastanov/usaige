@@ -5,9 +5,9 @@
 //! the user clicks "Check now". GitHub allows 60 such requests an hour per internet address. Its "latest" skips drafts
 //! and pre-releases.
 //!
-//! Nothing is downloaded until the user clicks "Update now". Then the app gets the installer for its system and that
-//! file's signature (`.minisig`) from the release, and `update_verify` decides whether it may be installed: one of the
-//! keys in `update-keys.txt` must have signed exactly this file as this version. A copy that can't update itself, and
+//! Nothing is downloaded until the user clicks "Update now". Then the app gets the installer for its system and the
+//! release's signatures (`Usaige.minisig`), and `update_verify` decides whether it may be installed: one of the keys in
+//! `update-keys.txt` must have signed exactly this file as this version. A copy that can't update itself, and
 //! a release without signatures, open the release page instead.
 
 use std::io::Read;
@@ -20,6 +20,9 @@ use crate::response;
 use crate::CoreError;
 
 const REPO: &str = "elnurastanov/usaige";
+
+/// One file with the signatures of all installers of a release, one after the other (scripts/sign-release.sh).
+const SIGNATURES: &str = "Usaige.minisig";
 
 /// An hour, less a minute: the apps look every 5 minutes, and a tick that comes a moment early shouldn't cost 5 more.
 const CHECK_INTERVAL: i64 = 59 * 60;
@@ -87,10 +90,10 @@ pub fn update_files(
     let (major, minor, patch) = parse_version(version)?;
     let version = format!("{major}.{minor}.{patch}");
     let file_name = package.file_name();
-    let url = format!("{releases}/v{version}/{file_name}");
+    let release = format!("{releases}/v{version}");
     Some(UpdateDownload {
-        signature_url: format!("{url}.minisig"),
-        url,
+        url: format!("{release}/{file_name}"),
+        signature_url: format!("{release}/{SIGNATURES}"),
         file_name: file_name.into(),
         version,
         max_bytes: 400 * 1024 * 1024,
@@ -98,6 +101,7 @@ pub fn update_files(
 }
 
 /// Whether the downloaded file may be installed: signed by one of Usaige's keys, as this file of this version.
+/// `signature` is the text of `Usaige.minisig`.
 #[uniffi::export]
 pub fn update_verify(
     file: Vec<u8>,
@@ -123,7 +127,10 @@ pub fn update_verify_reader<'a>(
     keys: impl Iterator<Item = &'a str>,
 ) -> Result<(), CoreError> {
     let refused = |why: String| CoreError::parse(format!("The update can't be trusted: {why}"));
-    let signature = Signature::decode(signature).map_err(|e| refused(e.to_string()))?;
+    let wanted = update_signature_comment(download);
+    let signature = signature_with_comment(signature, &wanted)
+        .ok_or_else(|| refused(format!("nothing is signed as \"{wanted}\"")))?;
+    let signature = Signature::decode(&signature).map_err(|e| refused(e.to_string()))?;
     // The signature names its key, so at most one of them fits.
     let mut problem = "it isn't signed with Usaige's key".to_string();
     for key in keys {
@@ -147,13 +154,25 @@ pub fn update_verify_reader<'a>(
         check.finalize().map_err(|e| refused(e.to_string()))?;
         // Signed too, so an older release can't be passed off as this one, nor one file as another.
         let comment = signature.trusted_comment();
-        return if comment == update_signature_comment(download) {
+        return if comment == wanted {
             Ok(())
         } else {
             Err(refused(format!("it is signed as \"{comment}\"")))
         };
     }
     Err(refused(problem))
+}
+
+/// The signature with this comment, out of a file with several. Each has four lines: a comment, the signature, the
+/// signed ("trusted") comment and its signature. This only finds it: whether it is right is checked afterwards.
+fn signature_with_comment(signatures: &str, comment: &str) -> Option<String> {
+    let lines: Vec<&str> = signatures.lines().collect();
+    lines
+        .chunks(4)
+        .find(|lines| {
+            lines.len() == 4 && lines[2].strip_prefix("trusted comment: ") == Some(comment)
+        })
+        .map(|lines| lines.join("\n"))
 }
 
 /// The comment the release workflow signs together with a file.
@@ -347,6 +366,43 @@ iCh6fs2BjF3vRhlKlo1o9bT4i9/xttxzfz3Yo/egXc5JAudycvtRMYaFQManyQi/JYQWbP4r1pGvVRT4
         }
     }
 
+    // Made like `KEY`, with the signatures of two files.
+    const SHARED_KEY: &str = "RWRwuKXILuckNg5Ilc71b+/8OEh+ePYlqP1dMAb/TGNaPpHWNCy6rI5r";
+    const SHARED: &str = "untrusted comment: Usaige release
+RURwuKXILuckNq+wwuXSZnn+/F6GZ04bEIgpF2xnuRqX1JBbEDAZ1iVmQsuWRrqpuN1gOqQOwc88VoFVk+2TdiEMrFqylayiGAs=
+trusted comment: usaige 1.3.1 Usaige.deb
+WZx9hXtUfze5hjzAWbx/kO2W8DhyOJ2f6OMriuZI4OQ0tvAlP+olvq/4iVcAbEwbKKEGQAigIAKCvAPH/Ak0Cw==
+untrusted comment: Usaige release
+RURwuKXILuckNis9EhdPyodmhlprMzDb0fjAJJ5Lloenxw+yiIdUmfaC6/pxndmwhmetS+08uQ4howesrJ/JyO3loYNmPmUmfAQ=
+trusted comment: usaige 1.3.1 Usaige.rpm
+Sw8x69/zM7anMYeluD6TK4BLa692MWGv0hgCK0eGI+DCQVKU1T2ULUkHkPArPgoI9zVd35oeGDKRdBnFLdDrDg==
+";
+
+    #[test]
+    fn one_file_with_all_signatures() {
+        let ok = |file, signatures: &str, version, name| {
+            verify(file, signatures, version, name, &[SHARED_KEY])
+        };
+        assert!(ok(FILE, SHARED, "1.3.1", "Usaige.deb"));
+        assert!(ok(b"hello rpm", SHARED, "1.3.1", "Usaige.rpm"));
+        assert!(ok(
+            FILE,
+            &SHARED.replace('\n', "\r\n"),
+            "1.3.1",
+            "Usaige.deb"
+        ));
+        // One installer in place of another, an older version, and a file without a signature.
+        assert!(!ok(b"hello rpm", SHARED, "1.3.1", "Usaige.deb"));
+        assert!(!ok(FILE, SHARED, "1.3.1", "Usaige.rpm"));
+        assert!(!ok(FILE, SHARED, "1.3.2", "Usaige.deb"));
+        assert!(!ok(FILE, SHARED, "1.3.1", "Usaige.exe"));
+        // The .rpm's signature with its comment changed to the .deb's, before the real one.
+        let (deb, rpm) = SHARED.split_at(SHARED.len() / 2);
+        let edited = rpm.replace("Usaige.rpm", "Usaige.deb") + deb;
+        assert!(!ok(b"hello rpm", &edited, "1.3.1", "Usaige.deb"));
+        assert!(!verify(FILE, SHARED, "1.3.1", "Usaige.deb", &[KEY]));
+    }
+
     #[test]
     fn keys_in_the_app() {
         for key in built_in_keys() {
@@ -368,7 +424,10 @@ iCh6fs2BjF3vRhlKlo1o9bT4i9/xttxzfz3Yo/egXc5JAudycvtRMYaFQManyQi/JYQWbP4r1pGvVRT4
             d.url,
             "https://github.com/elnurastanov/usaige/releases/download/v1.3.0/Usaige.AppImage"
         );
-        assert_eq!(d.signature_url, format!("{}.minisig", d.url));
+        assert_eq!(
+            d.signature_url,
+            "https://github.com/elnurastanov/usaige/releases/download/v1.3.0/Usaige.minisig"
+        );
         assert_eq!(download("../../x"), None);
     }
 

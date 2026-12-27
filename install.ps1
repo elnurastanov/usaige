@@ -2,9 +2,9 @@
 #
 #   irm https://raw.githubusercontent.com/elnurastanov/usaige/main/install.ps1 | iex
 #
-# What it does: downloads the installer (.exe) and its .sha256 from the GitHub release, checks the checksum, runs
-# the installer silently for your user only (no administrator rights; the app goes to %LOCALAPPDATA%\Usaige) and
-# starts Usaige. Nothing else is changed.
+# What it does: downloads the installer (.exe) from the GitHub release, compares it with the SHA-256 GitHub shows
+# for it, runs the installer silently for your user only (no administrator rights; the app goes to
+# %LOCALAPPDATA%\Usaige) and starts Usaige. Nothing else is changed.
 #
 # Why: Usaige isn't code-signed, so an installer downloaded in a browser gets a SmartScreen warning. Files
 # downloaded by PowerShell aren't marked as "downloaded from the internet", so the installer runs without it. This
@@ -33,8 +33,10 @@
     # Version: latest release unless USAIGE_VERSION is set.
     if ($env:USAIGE_VERSION) {
       $tag = 'v' + ($env:USAIGE_VERSION -replace '^v', '')
+      $release = Invoke-RestMethod -UseBasicParsing "https://api.github.com/repos/$repo/releases/tags/$tag"
     } else {
-      $tag = (Invoke-RestMethod -UseBasicParsing "https://api.github.com/repos/$repo/releases/latest").tag_name
+      $release = Invoke-RestMethod -UseBasicParsing "https://api.github.com/repos/$repo/releases/latest"
+      $tag = $release.tag_name
     }
     if ($tag -notmatch '^v\d+\.\d+\.\d+$') { throw "Unexpected version: $tag" }
     $version = $tag.Substring(1)
@@ -51,10 +53,12 @@
       } catch {
         throw "Release $tag has no $name. Windows builds may not be released yet: https://github.com/$repo/releases"
       }
-      Invoke-WebRequest -UseBasicParsing -Uri "$base/$name.sha256" -OutFile "$exe.sha256"
-      $expected = ((Get-Content "$exe.sha256" -Raw).Trim() -split '\s+')[0].ToLowerInvariant()
+      # GitHub made this checksum when the file was uploaded: "sha256:..."
+      $digest = ($release.assets | Where-Object { $_.name -eq $name }).digest
+      if ("$digest" -notmatch '^sha256:[0-9a-f]{64}$') { throw "GitHub shows no checksum for $name." }
+      $expected = $digest.Substring(7)
       $actual = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
-      if (-not $expected -or $expected -ne $actual) {
+      if ($expected -ne $actual) {
         throw 'Checksum mismatch: the download is damaged or was changed.'
       }
 

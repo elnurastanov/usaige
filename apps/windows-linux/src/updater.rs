@@ -82,7 +82,7 @@ impl Installed {
 
 /// Debug builds can try an update without a real release:
 /// `USAIGE_UPDATE_TEST="9.9.9 http://127.0.0.1:8000 <public key>"` offers that version from that server, which has
-/// `v9.9.9/Usaige.AppImage` and its `.minisig`. Release builds ignore it.
+/// `v9.9.9/Usaige.AppImage` and `v9.9.9/Usaige.minisig`. Release builds ignore it.
 pub struct TestRelease {
     pub version: String,
     releases: String,
