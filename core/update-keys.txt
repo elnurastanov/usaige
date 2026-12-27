@@ -1,3 +1,5 @@
 # The public halves of the keys that sign Usaige's installers (minisign), one per line. The app installs an update
 # only when one of them signed it. First the key releases are signed with, then the spare. SECURITY.md has the details.
 # Without a key here, "Update now" isn't offered and the apps open the release page instead.
+RWR70CWNmzr94HQd4HxYtGv5MX09wwXDNBaJpOTdTbefKjUPOmKYTwaR
+RWQhj12xbTWKGkPscC867dW2KoPYIqRE7ts4tUejS2H5a1LnOt7rRCYE
