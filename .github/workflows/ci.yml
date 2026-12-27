@@ -6,7 +6,7 @@ name: CI
 #
 # Only the parts a pull request changes are checked and built (see the changes job): the core, the Cargo workspace
 # or CI → everything; apps/macos → macOS; apps/windows-linux → Windows/Linux; the site, docs and install scripts →
-# nothing here (Cloudflare builds the site). Skipped jobs count as passed for required checks, so every job always
+# nothing here (a release puts the site live). Skipped jobs count as passed for required checks, so every job always
 # exists and is skipped by its condition rather than left out.
 on:
   pull_request:
