@@ -7,7 +7,7 @@ tray; Android comes later.
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
-- Status: **v1.3.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
+- Status: **v1.3.1: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
   several accounts and main metric (§3.7, §3.8), hourly update check, Check now and Update now (§3.6);
   M2 landing page live**
 
@@ -178,7 +178,8 @@ only when every app is at X.Y.Z.
 | **Try again** | amber: Download stopped / Failed the safety check, so it was deleted / Couldn't install X.Y.Z; with **Open release page** |
 | **Open release page** | X.Y.Z is available; this copy can't update itself, or the release isn't signed |
 
-- The first click downloads `Usaige.<extension>.minisig`, then `Usaige.<extension>`, from
+- The first click downloads `Usaige.minisig` (the signatures of all installers, one after the other; 1.3.0 reads
+  `Usaige.<extension>.minisig`), then `Usaige.<extension>`, from
   `github.com/elnurastanov/usaige/releases/download/vX.Y.Z/` (core `update_download`; redirects are followed, https only,
   no key or cookie is sent).
 - The core checks the minisign signature (`update_verify`): by a key in `core/update-keys.txt` (the main key and an
@@ -625,9 +626,10 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 ## 9. Distribution
 - GitHub Releases, built by `.github/workflows/release.yml` on `v*` tags (tag must equal the app version).
   Files are named `Usaige.<extension>`, the same in every release, so `releases/latest/download/Usaige.<extension>`
-  always gets the newest one (the site and the install scripts depend on these names). Each has a `.sha256` holding
-  the hash and the bare file name, and a `.minisig` signature for **Update now** (§3.6), made by the `sign` job with
-  `scripts/sign-release.sh`. No release is published without them.
+  always gets the newest one (the site and the install scripts depend on these names). The `sign` job makes the
+  signatures for **Update now** (§3.6) with `scripts/sign-release.sh`: `Usaige.minisig` with all of them, and one
+  `Usaige.<extension>.minisig` per installer, which only 1.3.0 needs and which can go once few people have it. No
+  release is published without them. There are no checksum files: GitHub shows the SHA-256 of every file.
   - macOS: `Usaige.dmg` (0.1.0 still has its old name, `Usaige-0.1.0-macos.dmg`)
   - Windows (from 0.3): `Usaige.exe` (NSIS, per-user install, no admin rights; x64)
   - Linux (from 0.3, x86-64): `Usaige.deb`, `Usaige.rpm`, `Usaige.AppImage`
@@ -638,9 +640,9 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
 - macOS signing: **ad-hoc, not notarized — by decision, no paid Apple Developer Program.** macOS therefore blocks
   the first launch ("Apple could not verify…"): **Done**, then System Settings → Privacy & Security → **Open
   Anyway** (macOS 15+), right-click → Open on macOS 14, or `xattr -dr com.apple.quarantine /Applications/Usaige.app`.
-  The README explains this; the `.sha256` file lets users check the download.
-- **Install scripts** (recommended). Every download is checked against its `.sha256` before anything is installed;
-  `USAIGE_VERSION` picks a version instead of the latest. A release without a build for the platform ends with a
+  The README explains this; the SHA-256 on the release page lets users check the download.
+- **Install scripts** (recommended). Every download is checked against the SHA-256 that GitHub's API has for it
+  before anything is installed; `USAIGE_VERSION` picks a version instead of the latest. A release without a build for the platform ends with a
   link to the releases page.
   - macOS and Linux: `curl -fsSL https://raw.githubusercontent.com/elnurastanov/usaige/main/install.sh | bash`
     (Git Bash on Windows points to the PowerShell command).
@@ -653,7 +655,7 @@ Toolchain notes (rustc 1.85 on macOS 27 / Xcode 27): release builds use `lto = "
     `~/.local/share/usaige/app`, with `~/.local/bin/usaige` and a menu entry, no sudo.
     `USAIGE_LINUX_FORMAT=deb|rpm|appimage` overrides the choice. Quits a running copy, starts the new one when a
     desktop session is there, and points GNOME users to the AppIndicator extension.
-  - macOS: downloads the latest (or `USAIGE_VERSION`) release with curl (https only), checks the `.sha256` and
+  - macOS: downloads the latest (or `USAIGE_VERSION`) release with curl (https only), checks the SHA-256 and
   `codesign --verify`, mounts the dmg read-only, replaces `/Applications/Usaige.app` (or `~/Applications` when
   `/Applications` isn't writable; an existing copy is updated in place), quits a running copy first and opens the
   app. No sudo. curl downloads carry no quarantine mark, so Gatekeeper doesn't block the first launch; users trust

@@ -2,8 +2,8 @@ name: Release
 
 # Push a tag like v0.3.0 to build the installers and publish a GitHub release: macOS (.dmg), Windows (.exe) and
 # Linux (.deb, .rpm, .AppImage), all at that version (scripts/version.sh). Android (.apk) joins later.
-# File names are what install.sh / install.ps1 download; each file gets a .sha256 next to it, and a .minisig signature
-# that "Update now" in the apps checks.
+# File names are what install.sh / install.ps1 download; they compare each with the SHA-256 GitHub shows for it.
+# Usaige.minisig has the signatures that "Update now" in the apps checks. 1.3.0 reads Usaige.<extension>.minisig instead.
 # No audit, lint or tests here: changes reach main only through pull requests, whose CI ran them (ci.yml). The
 # release only checks that the tag is on main, so it builds a commit those checks passed, and that every app is at
 # the tag's version.
@@ -51,9 +51,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-macos
-          path: |
-            dist/*.dmg
-            dist/*.sha256
+          path: dist/*.dmg
           if-no-files-found: error
 
   linux:
@@ -79,14 +77,12 @@ jobs:
         run: >-
           npx --yes @tauri-apps/cli@2.13.1 build --bundles deb,rpm,appimage
           --config '{"bundle":{"linux":{"appimage":{"files":{"usr/lib/libgtk-layer-shell.so.0":"/usr/lib/x86_64-linux-gnu/libgtk-layer-shell.so.0"}}}}}'
-      - name: Name and checksum
+      - name: Name the files
         run: |
-          v="${GITHUB_REF_NAME#v}"
           mkdir dist
           cp target/release/bundle/deb/*.deb dist/Usaige.deb
           cp target/release/bundle/rpm/*.rpm dist/Usaige.rpm
           cp target/release/bundle/appimage/*.AppImage dist/Usaige.AppImage
-          cd dist && for f in Usaige.*; do sha256sum "$f" > "$f.sha256"; done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux
@@ -112,14 +108,12 @@ jobs:
           if grep -aiqE 'vcruntime140|msvcp140' target/release/usaige.exe; then
             echo "usaige.exe needs the Visual C++ runtime DLLs: link the C runtime statically"; exit 1
           fi
-      - name: Name and checksum
+      - name: Name the file
         shell: pwsh
         run: |
           $name = 'Usaige.exe'
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item (Get-Item target/release/bundle/nsis/*.exe | Select-Object -First 1) "dist/$name"
-          $hash = (Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText("$PWD/dist/$name.sha256", "$hash  $name`n")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows
@@ -176,9 +170,9 @@ jobs:
         working-directory: dist
         run: |
           ls -l
-          [ "$(ls Usaige.* | grep -vcE '\.(sha256|minisig)$')" = 5 ] || { echo "expected 5 installers"; exit 1; }
+          [ "$(ls Usaige.* | grep -vc '\.minisig$')" = 5 ] || { echo "expected 5 installers"; exit 1; }
           [ "$(ls Usaige.*.minisig | wc -l)" = 5 ] || { echo "expected 5 signatures"; exit 1; }
-          sha256sum -c *.sha256
+          [ "$(grep -c '^trusted comment: ' Usaige.minisig)" = 5 ] || { echo "expected 5 signatures in Usaige.minisig"; exit 1; }
       # generate_release_notes replaces the text of a release that already exists, so it is only on when there is none.
       # The list has drafts too. If it can't be read, the job stops here instead of risking the notes.
       - name: Check for notes written by hand
