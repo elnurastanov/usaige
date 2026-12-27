@@ -39,9 +39,9 @@ pub struct Settings {
     pub provider_alerts: BTreeMap<ProviderId, bool>,
     /// Monthly budgets in cents (Claude API, OpenAI API, Copilot's allowance).
     pub budgets: BTreeMap<ProviderId, f64>,
-    /// "Check for updates": GitHub releases, at most once a day.
+    /// "Check for updates": GitHub releases, at launch and every hour.
     pub check_updates: bool,
-    /// Unix seconds of the last update check that got an answer.
+    /// Unix seconds of the last update check that worked.
     pub last_update_check: Option<i64>,
     /// A newer release the last check found, and the version that was running then.
     pub found_update: Option<FoundUpdate>,

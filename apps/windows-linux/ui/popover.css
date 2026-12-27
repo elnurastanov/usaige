@@ -134,6 +134,22 @@ html.themed body { font-family: var(--theme-font), system-ui, sans-serif; }
 }
 .link-button:hover:not(:disabled) { background: none; text-decoration: underline; }
 
+.pop-update {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 14px;
+  border: none;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 500;
+}
+.pop-update[hidden] { display: none; }
+.pop-update svg { width: 16px; height: 16px; flex: none; }
+
 .pop-footer {
   padding: 9px 14px;
   border-top: 1px solid var(--line);

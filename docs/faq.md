@@ -37,8 +37,9 @@ small widget. The × on **Main** goes back to automatic. If another limit reache
 and alerts still cover every limit.
 
 ### How do I get new versions?
-With **Check for updates** on (the default), Usaige asks GitHub once a day whether a newer release exists. When
-one does, a button at the top of the window opens its release page. Usaige never downloads or installs anything
+With **Check for updates** on (the default), Usaige asks GitHub at launch and every hour whether a newer release
+exists; **Check now** asks right away. When one does, a button at the top of the window and a line in the menu bar or
+tray popover open its release page. Usaige never downloads or installs anything
 by itself: run the install line again or download the new version from the release page.
 
 ### Why does a card say "Data runs a few minutes behind"?
@@ -55,7 +56,7 @@ plans and the Higgsfield app's credits). Ideas and requests are welcome as
 
 ### What does Usaige send, and where?
 - To each provider you connect: the usage request, with your key or through the provider's own tool.
-- To GitHub, once a day while **Check for updates** is on: a request for the latest release.
+- To GitHub, at launch and every hour while **Check for updates** is on, and when you click **Check now**: a request for the latest release.
 
 Nothing else. There is no Usaige server, no account and no analytics. Keys you paste stay in your Keychain
 (Credential Manager on Windows, your keyring on Linux) and are sent only to their provider.

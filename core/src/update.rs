@@ -1,8 +1,9 @@
 //! Update check: is there a newer Usaige release on GitHub?
 //!
 //! The apps ask `GET https://api.github.com/repos/elnurastanov/usaige/releases/latest` (public, no sign-in, no
-//! data about the user beyond the request itself) at most once a day while "Check for updates" is on. GitHub's
-//! "latest" skips drafts and pre-releases. Usaige never downloads or installs anything: it shows the release page.
+//! data about the user beyond the request itself) at launch and every hour while "Check for updates" is on, and when
+//! the user clicks "Check now". GitHub allows 60 such requests an hour per internet address. Its "latest" skips drafts
+//! and pre-releases. Usaige never downloads or installs anything: it shows the release page.
 
 use serde_json::Value;
 
@@ -11,6 +12,9 @@ use crate::response;
 use crate::CoreError;
 
 const REPO: &str = "elnurastanov/usaige";
+
+/// An hour, less a minute: the apps look every 5 minutes, and a tick that comes a moment early shouldn't cost 5 more.
+const CHECK_INTERVAL: i64 = 59 * 60;
 
 /// A newer release.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -27,6 +31,24 @@ pub fn update_check_request() -> HttpRequest {
         "https://api.github.com/repos/{REPO}/releases/latest"
     ))
     .header("X-GitHub-Api-Version", "2022-11-28")
+}
+
+/// Whether the hourly check should ask GitHub now. `last_answer` is when GitHub last answered since the app started,
+/// with a release or an error (unix seconds); a request that never reached GitHub doesn't count, so it is tried again
+/// at the next look. An answer from the future means the clock was set back: ask.
+#[uniffi::export]
+pub fn update_check_due(now: i64, last_answer: Option<i64>) -> bool {
+    last_answer.is_none_or(|last| last > now || now - last >= CHECK_INTERVAL)
+}
+
+/// What the "Check for updates" row says when a check failed.
+#[uniffi::export]
+pub fn update_check_problem(status: u16) -> String {
+    if status == 0 {
+        "Can't reach GitHub".into()
+    } else {
+        "GitHub can't answer".into()
+    }
 }
 
 /// `Some` when the latest release is newer than `current_version` ("0.4.0").
@@ -103,6 +125,25 @@ mod tests {
             "https://api.github.com/repos/elnurastanov/usaige/releases/latest"
         );
         assert!(r.body.is_none());
+    }
+
+    #[test]
+    fn hourly() {
+        let now = 1_800_000_000;
+        assert!(update_check_due(now, None));
+        assert!(!update_check_due(now, Some(now)));
+        assert!(!update_check_due(now, Some(now - 55 * 60)));
+        assert!(update_check_due(now, Some(now - 60 * 60)));
+        assert!(update_check_due(now, Some(now - 60 * 60 + 2)));
+        assert!(update_check_due(now, Some(now + 60)));
+    }
+
+    #[test]
+    fn problems() {
+        assert_eq!(update_check_problem(0), "Can't reach GitHub");
+        assert_eq!(update_check_problem(403), "GitHub can't answer");
+        let limited = r#"{"message":"API rate limit exceeded"}"#;
+        assert!(update_parse_latest(403, limited.into(), "1.0.0".into()).is_err());
     }
 
     #[test]

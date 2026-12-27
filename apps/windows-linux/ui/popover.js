@@ -71,12 +71,16 @@ function render() {
   const favorite = connected.find((p) => p.favorite) ?? connected[0];
   const others = connected.filter((p) => p !== favorite);
   document.getElementById("sections").replaceChildren(...(connected.length
-    ? [section(favorite), others.length ? h("div", { class: "rows" }, others.map(row)) : null]
+    ? [section(favorite), others.length ? h("div", { class: "rows" }, others.map(row)) : null].filter(Boolean)
     : [empty()]));
 
   const refresh = document.getElementById("refresh");
   refresh.disabled = state.refreshing || !connected.length;
   refresh.classList.toggle("busy", state.refreshing);
+
+  const update = document.getElementById("update");
+  update.hidden = !state.update;
+  document.getElementById("update-text").textContent = state.update ? `Usaige ${state.update.version} is available` : "";
 
   const footer = document.getElementById("footer");
   footer.hidden = !connected.length || state.lastRefresh == null;
@@ -101,6 +105,7 @@ function fitHeight() {
 }
 
 document.getElementById("refresh").addEventListener("click", () => invoke("refresh_all"));
+document.getElementById("update").addEventListener("click", () => invoke("open_update"));
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") invoke("hide_popover");
 });

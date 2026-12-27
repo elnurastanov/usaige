@@ -12,9 +12,7 @@ struct ProvidersView: View {
             header
             Divider()
             VStack(alignment: .leading, spacing: 12) {
-                appBox
-
-                alertsBox
+                settingsBox
 
                 Text("Subscriptions")
                     .font(.subheadline.weight(.semibold))
@@ -78,18 +76,30 @@ struct ProvidersView: View {
         .padding(20)
     }
 
-    /// Menu bar, open at login and the update check.
-    private var appBox: some View {
+    /// Two columns, one line per setting (what each does is in its tooltip); the update check has a row of its own.
+    /// Alerts: the global switch and the sound at 95 %. Each card has its own switch too.
+    private var settingsBox: some View {
         VStack(spacing: 0) {
-            settingRow(icon: "menubar.rectangle", title: "Show in menu bar", detail: "Icon shows your favorite provider's usage",
-                       isOn: $showInMenuBar)
-            Divider().padding(.leading, 12)
-            settingRow(icon: "power", title: "Open at login", detail: loginDetail,
-                       isOn: Binding(get: { loginItem != .off }, set: setLoginItem))
-                .disabled(model.isDemo)
-            Divider().padding(.leading, 12)
-            settingRow(icon: "arrow.down.circle", title: "Check for updates", detail: "Once a day, from Usaige's GitHub releases",
-                       isOn: Binding(get: { model.checkForUpdates }, set: { model.setCheckForUpdates($0) }))
+            settingPair {
+                settingCell(icon: "menubar.rectangle", title: "Show in menu bar",
+                            help: "Icon shows your favorite provider's usage", isOn: $showInMenuBar)
+            } _: {
+                settingCell(icon: "bell", title: "Usage alerts",
+                            help: "All providers. Each card also has its own Alerts switch",
+                            isOn: Binding(get: { model.alertsEnabled }, set: { model.setAlertsEnabled($0) }))
+            }
+            Divider()
+            settingPair {
+                settingCell(icon: "power", title: "Open at login", help: "Starts in the background when you log in",
+                            isOn: Binding(get: { loginItem != .off }, set: setLoginItem))
+                    .disabled(model.isDemo)
+            } _: {
+                settingCell(icon: "speaker.wave.2", title: "Sound at 95%", help: "The 80% alert is always silent",
+                            isOn: Binding(get: { model.alertSound }, set: { model.setAlertSound($0) }))
+                    .disabled(!model.alertsEnabled)
+            }
+            Divider()
+            updateRow
             if loginItem == .needsApproval {
                 HStack {
                     Text("Usaige is switched off in System Settings → Login Items.")
@@ -100,6 +110,13 @@ struct ProvidersView: View {
                 .padding(.horizontal, 12)
                 .padding(.bottom, 8)
             }
+            if let loginItemError {
+                Text(loginItemError)
+                    .font(.caption).foregroundStyle(Color.usageAmber)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+            }
         }
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
@@ -108,8 +125,89 @@ struct ProvidersView: View {
         }
     }
 
-    private var loginDetail: String {
-        loginItemError ?? "Starts in the background when you log in"
+    private func settingPair<Left: View, Right: View>(@ViewBuilder _ left: () -> Left,
+                                                      @ViewBuilder _ right: () -> Right) -> some View {
+        HStack(spacing: 0) {
+            left()
+            Divider()
+            right()
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func settingCell(icon: String, title: String, help: String, isOn: Binding<Bool>) -> some View {
+        HStack(spacing: 8) {
+            settingIcon(icon)
+            Text(title).font(.callout).lineLimit(1)
+            Spacer(minLength: 4)
+            settingSwitch(title, isOn: isOn)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .contentShape(Rectangle())
+        .help(help)
+    }
+
+    private func settingIcon(_ name: String) -> some View {
+        Image(systemName: name).foregroundStyle(.secondary).frame(width: 18)
+    }
+
+    private func settingSwitch(_ title: String, isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+    }
+
+    /// The hourly check's switch, its last result and "Check now".
+    private var updateRow: some View {
+        HStack(spacing: 8) {
+            settingIcon("arrow.down.circle")
+            // "12 minutes ago" moves on its own.
+            TimelineView(.periodic(from: .now, by: 30)) { _ in
+                let title = Text("Check for updates").font(.callout)
+                let status = Text(updateStatus).font(.caption)
+                    .foregroundStyle(model.updateProblem != nil && !model.isCheckingForUpdate
+                                     ? AnyShapeStyle(Color.usageAmber) : AnyShapeStyle(.secondary))
+                // The status goes under the title when it doesn't fit next to it.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) { title; status }.lineLimit(1)
+                    VStack(alignment: .leading, spacing: 1) { title; status }
+                }
+            }
+            Spacer(minLength: 4)
+            Button { Task { await model.checkForUpdate(manual: true) } } label: {
+                if model.isCheckingForUpdate {
+                    HStack(spacing: 5) {
+                        ProgressView().controlSize(.mini)
+                        Text("Checking")
+                    }
+                } else {
+                    Text("Check now")
+                }
+            }
+            .controlSize(.small)
+            .disabled(model.isCheckingForUpdate || model.isDemo)
+            .help("Ask GitHub now whether a newer Usaige is out.")
+            settingSwitch("Check for updates",
+                          isOn: Binding(get: { model.checkForUpdates }, set: { model.setCheckForUpdates($0) }))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .help("Checks every hour, from Usaige's GitHub releases")
+    }
+
+    /// The result, and when the last check worked.
+    private var updateStatus: String {
+        let ago = model.lastUpdateCheck.map { UsageFormat.ago($0) }
+        let last = ago.map { " · last checked \($0)" } ?? ""
+        if model.isCheckingForUpdate { return "Asking GitHub for the latest release…" }
+        if let problem = model.updateProblem { return problem + last }
+        if let update = model.availableUpdate {
+            return "Usaige \(update.version) is available" + (ago.map { " · checked \($0)" } ?? "")
+        }
+        if !model.checkForUpdates, !model.lastCheckWasManual { return "Automatic checks are off" + last }
+        guard let ago else { return "Checks every hour" }
+        return "Up to date · checked \(ago)"
     }
 
     private func setLoginItem(_ on: Bool) {
@@ -120,36 +218,6 @@ struct ProvidersView: View {
             loginItemError = error.localizedDescription
         }
         loginItem = LoginItem.state
-    }
-
-    /// The global alerts switch and the sound at 95 %. Each card has its own switch too.
-    private var alertsBox: some View {
-        VStack(spacing: 0) {
-            settingRow(icon: "bell", title: "Usage alerts", detail: "All providers. Each card also has its own Alerts switch",
-                       isOn: Binding(get: { model.alertsEnabled }, set: { model.setAlertsEnabled($0) }))
-            Divider().padding(.leading, 12)
-            settingRow(icon: "speaker.wave.2", title: "Sound at 95%", detail: "The 80% alert is always silent",
-                       isOn: Binding(get: { model.alertSound }, set: { model.setAlertSound($0) }))
-                .disabled(!model.alertsEnabled)
-        }
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
-    }
-
-    private func settingRow(icon: String, title: String, detail: String, isOn: Binding<Bool>) -> some View {
-        HStack {
-            HStack(spacing: 8) {
-                Image(systemName: icon).font(.title3).foregroundStyle(.secondary).frame(width: 22)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.callout)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            Spacer()
-            Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.mini)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
     }
 
     /// When usage was last fetched, how often that happens on its own, and a button to fetch now.

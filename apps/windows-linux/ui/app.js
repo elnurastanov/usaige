@@ -613,6 +613,14 @@ function render() {
   const update = document.getElementById("update");
   update.hidden = !state.update;
   update.textContent = state.update ? `Usaige ${state.update.version} is available` : "";
+  const checkNow = document.getElementById("check-now");
+  checkNow.disabled = state.updateCheck.checking || state.demo;
+  checkNow.classList.toggle("busy", state.updateCheck.checking);
+  checkNow.textContent = state.updateCheck.checking ? "Checking" : "Check now";
+  const status = document.getElementById("updates-detail");
+  const text = updateStatus(state);
+  if (status.textContent !== text) status.textContent = text;
+  status.classList.toggle("error-text", !!state.updateCheck.problem && !state.updateCheck.checking);
   const login = document.getElementById("open-at-login");
   login.checked = state.openAtLogin;
   login.disabled = state.demo;
@@ -633,19 +641,19 @@ document.getElementById("show-in-tray").addEventListener("change", (e) => {
   invoke("set_show_in_tray", { show: e.target.checked });
 });
 document.getElementById("open-at-login").addEventListener("change", async (e) => {
-  const detail = document.getElementById("login-detail");
+  const error = document.getElementById("login-error");
   try {
     await invoke("set_open_at_login", { on: e.target.checked });
-    detail.textContent = "Starts in the background when you log in";
-    detail.classList.remove("error-text");
+    error.hidden = true;
   } catch (message) {
-    detail.textContent = String(message);
-    detail.classList.add("error-text");
+    error.textContent = String(message);
+    error.hidden = false;
   }
 });
 document.getElementById("check-updates").addEventListener("change", (e) => {
   invoke("set_check_updates", { on: e.target.checked });
 });
+document.getElementById("check-now").addEventListener("click", () => invoke("check_updates_now"));
 document.getElementById("update").addEventListener("click", () => invoke("open_update"));
 document.getElementById("alerts-enabled").addEventListener("change", (e) => {
   invoke("set_alerts", { on: e.target.checked });

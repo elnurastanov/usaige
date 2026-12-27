@@ -101,30 +101,53 @@ button.small { padding: 2px 9px; font-size: 12px; }
 
 /* Settings + title (fixed) */
 
-.settings { padding: 20px 20px 8px; }
+.settings { padding: 14px 20px 4px; }
+/* Two columns, one line per setting (what each does is in its tooltip); the update check has a row of its own. */
+.setting-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
 .setting {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 12px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  gap: 8px;
+  min-width: 0;
+  min-height: 31px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
 }
-.setting-group {
-  margin-top: 10px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-.setting-group .setting { border: none; background: none; border-radius: 0; }
-.setting-group .setting + .setting { border-top: 1px solid var(--line); }
+.setting:nth-child(even) { border-left: 1px solid var(--line); }
+.setting.wide { grid-column: 1 / -1; border-bottom: none; }
+.setting-icon { width: 17px; height: 17px; color: var(--muted); stroke-width: 1.8; flex: none; }
+.setting-title { flex: 1; min-width: 0; }
+/* The status goes under the title when it doesn't fit next to it. */
+.wide .setting-title { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
+.setting-title small { color: var(--muted); font-size: 12px; }
+.setting-title small.error-text, .setting-error { color: var(--amber); }
+.setting-error { margin: 6px 2px 0; font-size: 12px; }
+.setting input[role="switch"] { width: 28px; height: 16px; }
+.setting input[role="switch"]::after { width: 12px; height: 12px; }
+.setting input[role="switch"]:checked::after { transform: translateX(12px); }
 input[role="switch"]:disabled { opacity: 0.4; cursor: default; }
-.setting-icon { width: 22px; height: 22px; color: var(--muted); stroke-width: 1.6; flex: none; }
-.setting-text { flex: 1; display: flex; flex-direction: column; }
-.setting-text small { color: var(--muted); font-size: 12px; }
-.setting-text small.error-text { color: var(--amber); }
-.setting-group:first-child { margin-top: 0; }
+
+/* "Check now": as wide while it checks, with a small spinner */
+button.check-now { min-width: 86px; padding-block: 1px; }
+.check-now.busy::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  vertical-align: -1px;
+  border-radius: 50%;
+  border: 2px solid var(--track);
+  border-top-color: var(--muted);
+  animation: spin 0.8s linear infinite;
+}
 
 input[role="switch"] {
   appearance: none;
@@ -431,6 +454,6 @@ button.choose {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .spinner, #refresh.busy svg { animation-duration: 2.4s; }
+  .spinner, #refresh.busy svg, .check-now.busy::before { animation-duration: 2.4s; }
   .chevron svg, input[role="switch"], input[role="switch"]::after { transition: none; }
 }

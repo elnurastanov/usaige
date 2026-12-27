@@ -373,6 +373,19 @@ pub struct UpdateView {
     pub url: String,
 }
 
+/// The "Check for updates" row.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateCheckView {
+    pub checking: bool,
+    /// Unix seconds of the last check that worked.
+    pub last_check: Option<i64>,
+    /// Why the latest check failed.
+    pub problem: Option<String>,
+    /// The last result is from "Check now" (it shows also while the hourly check is off).
+    pub manual: bool,
+}
+
 /// Everything the window shows; sent with every change (`state` event).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -387,6 +400,7 @@ pub struct View {
     pub check_updates: bool,
     /// A newer release on GitHub: version and release page.
     pub update: Option<UpdateView>,
+    pub update_check: UpdateCheckView,
     /// Usage alerts at 80 / 95 % (SPEC §3.5): the global switch and sound at 95 %.
     pub alerts_enabled: bool,
     pub alert_sound: bool,

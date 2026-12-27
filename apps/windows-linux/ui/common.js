@@ -116,16 +116,30 @@ function detail(meter) {
 }
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+function ago(seconds) {
+  const past = Math.max(0, Date.now() / 1000 - seconds);
+  if (past < 60) return "just now";
+  if (past < 3600) return relative.format(-Math.floor(past / 60), "minute");
+  if (past < 86400) return relative.format(-Math.floor(past / 3600), "hour");
+  return relative.format(-Math.floor(past / 86400), "day");
+}
+
+/** The line under "Check for updates": the result, and when the last check worked. */
+function updateStatus(s) {
+  const { checking, lastCheck, problem, manual } = s.updateCheck;
+  const last = lastCheck == null ? "" : ` · last checked ${ago(lastCheck)}`;
+  if (checking) return "Asking GitHub for the latest release…";
+  if (problem) return problem + last;
+  if (s.update) return `Usaige ${s.update.version} is available` + (lastCheck == null ? "" : ` · checked ${ago(lastCheck)}`);
+  if (!s.checkUpdates && !manual) return `Automatic checks are off${last}`;
+  if (lastCheck == null) return "Checks every hour";
+  return `Up to date · checked ${ago(lastCheck)}`;
+}
+
 function lastUpdated(s) {
   if (!s.providers.some((p) => p.connected)) return "Connect a provider to see its usage.";
   if (s.lastRefresh == null) return "Not updated yet · refreshes every 5 min";
-  const ago = Math.max(0, Date.now() / 1000 - s.lastRefresh);
-  let text;
-  if (ago < 60) text = "just now";
-  else if (ago < 3600) text = relative.format(-Math.floor(ago / 60), "minute");
-  else if (ago < 86400) text = relative.format(-Math.floor(ago / 3600), "hour");
-  else text = relative.format(-Math.floor(ago / 86400), "day");
-  return `Usage updated ${text} · refreshes every 5 min`;
+  return `Usage updated ${ago(s.lastRefresh)} · refreshes every 5 min`;
 }
 
 /** Colour class for a meter (SPEC §3.5): brand colour, amber at ≥ 80 %, red at ≥ 95 %, grey when unknown. */
