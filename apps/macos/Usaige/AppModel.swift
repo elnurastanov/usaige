@@ -97,8 +97,9 @@ final class AppModel: ObservableObject {
         alertSound = d.object(forKey: "alerts.sound95") as? Bool ?? true
         checkForUpdates = d.object(forKey: "updates.check") as? Bool ?? true
         if !isDemo {
-            availableUpdate = Self.savedUpdate(d)
-            updateStage = Self.firstStage(availableUpdate)
+            let update = Self.savedUpdate(d)
+            availableUpdate = update
+            updateStage = Self.firstStage(update)
             lastUpdateCheck = (d.object(forKey: "updates.lastCheck") as? Double).map { Date(timeIntervalSince1970: $0) }
         }
         #if DEBUG
