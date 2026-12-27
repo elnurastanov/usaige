@@ -8,7 +8,7 @@ tray; Android comes later.
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
 - Status: **v1.2.0: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
-  several accounts and main metric (§3.7, §3.8);
+  several accounts and main metric (§3.7, §3.8), hourly update check and Check now (§3.6);
   M2 landing page live**
 
 ## 1. Goals
@@ -30,7 +30,7 @@ Non-goals (for now): team dashboards, historical analytics, cost optimisation ad
 | M3 — More providers | 0.4.x | Codex (ChatGPT plans), GitHub Copilot, Gemini (Google AI plans), OpenRouter; pay-as-you-go spend (Claude API, OpenAI API, OpenRouter) with pasted keys; alerts at 80/95% (§3.5, §6.3–6.8) |
 | M4 — Windows & Linux | 0.3.x | Tray apps (Tauri) on the same Rust core; `.exe`, `.deb`, `.rpm`, `.AppImage` (§4.4) |
 | M5 — 1.0 (desktop) | 1.0.0 | DeepSeek, xAI, ElevenLabs, Higgsfield (§6.9–6.12); open at login; update check (§3.6); clearer errors; docs (`docs/`) |
-| M6 — Android (last) | 1.1.x | Kotlin app + home-screen widget (Glance); shows usage shared from the user's computer (LAN / Tailscale pairing) — the phone never signs in to providers; `.apk` + Google Play |
+| M6 — Android (last) | not set | Kotlin app + home-screen widget (Glance); shows usage shared from the user's computer (LAN / Tailscale pairing) — the phone never signs in to providers; `.apk` + Google Play |
 
 Desktop first: Android and computer → phone sharing come after the desktop 1.0.
 
