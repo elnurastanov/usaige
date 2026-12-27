@@ -47,16 +47,15 @@ only when every app is at X.Y.Z.
 
 ### 3.1 Providers window (opens on launch)
 - Header: app icon (the U), Usaige wordmark ("ai" in the accent colour) and tagline.
-- **Show in menu bar** switch above the provider list (one small switch for the whole app, default on), with the
-  line "Icon shows your favorite provider's usage" under the title, beside the icon. Off removes Usaige from the
-  menu bar; the window and widgets keep working.
 - Tagline "Your AI limits and spend in one place." (demo mode: "Demo: sample data, nothing is fetched.", §10).
-- **App box** at the top: **Show in menu bar**, **Open at login** ("Starts in the background when you log in";
-  `SMAppService.mainApp`, so it is listed in System Settings → Login Items; started at login Usaige shows no window
-  and no Dock icon; switched off there → an amber note with **Open Login Items**) and **Check for updates** (§3.6).
-  Demo mode leaves Open at login disabled.
-- **Usage alerts** box under the app box: **Usage alerts** (all providers; "Each card also has its own
-  Alerts switch") and **Sound at 95%** ("The 80% alert is always silent"), both default on (§3.5).
+- **Settings box** above the provider list: two columns, one line per setting (icon, title, switch); the explanation is
+  the tooltip. **Show in menu bar** ("Icon shows your favorite provider's usage"; default on; off removes Usaige from
+  the menu bar, the window and widgets keep working) · **Usage alerts** ("All providers. Each card also has its own
+  Alerts switch") · **Open at login** ("Starts in the background when you log in"; `SMAppService.mainApp`, so it is
+  listed in System Settings → Login Items; started at login Usaige shows no window and no Dock icon; switched off there
+  → an amber note with **Open Login Items**) · **Sound at 95%** ("The 80% alert is always silent"). Alerts and sound are
+  on by default (§3.5). Under them, over both columns: **Check for updates** with its status and **Check now** (§3.6);
+  the status goes under the title when it doesn't fit beside it. Demo mode leaves Open at login disabled.
 - The cards come in two sections: **Subscriptions** (Claude, Cursor, Codex, Copilot, Gemini, ElevenLabs) and
   **Pay-as-you-go** (OpenRouter, Claude API, OpenAI API, DeepSeek, xAI, Higgsfield). The list scrolls; a provider can be scrolled to (a
   popover row or an alert opens the window at its card).
@@ -154,13 +153,20 @@ only when every app is at X.Y.Z.
   (Windows, Linux). macOS asks for notification permission at launch while alerts are on.
 
 ### 3.6 Update check (1.0)
-- **Check for updates** (app box, default on): at most once a day, after a refresh, the app asks
+- **Check for updates** (settings box, default on): at launch and every hour, the app asks
   `GET api.github.com/repos/elnurastanov/usaige/releases/latest` (core `update_check_request` /
-  `update_parse_latest`; drafts and pre-releases don't count). A newer version shows **Usaige X.Y.Z is available**
-  at the top right of the window, which opens that release's page on GitHub (only `github.com/elnurastanov/usaige/
-  releases/…` URLs). Usaige never downloads or installs anything. The finding is kept with the version that was
-  running (macOS `updates.found`, Windows/Linux `settings.json`), so the button goes away once Usaige is updated.
-  Failures are silent; the next day tries again. Off clears the button. Not in demo mode.
+  `update_parse_latest`; drafts and pre-releases don't count). It looks every 5 minutes whether an hour has passed
+  (core `update_check_due`), apart from the usage refresh, so a slow provider doesn't hold it up and it catches up soon
+  after sleep. **Check now**, next to the switch, asks right away, also while the switch is off.
+- GitHub allows 60 of these requests an hour per internet address. A request that never reached GitHub is tried again
+  after 5 minutes; after an error from GitHub the hourly check waits the full hour.
+- The line under the title: "Asking GitHub for the latest release…" · "Up to date · checked <relative time>" · "Usaige X.Y.Z is available · checked …" · in amber "Can't reach GitHub" / "GitHub can't answer",
+  with " · last checked …" · "Automatic checks are off · last checked …".
+- A newer version shows **Usaige X.Y.Z is available** at the top right of the window, above the footer of the menu bar /
+  tray popover, and in the tray menu on GNOME. It opens that release's page on GitHub (only
+  `github.com/elnurastanov/usaige/releases/…` URLs). Usaige never downloads or installs anything. The finding is kept
+  with the version that was running (macOS `updates.found`, Windows/Linux `settings.json`), so it survives a restart and
+  goes away once Usaige is updated. Switching the check off clears it. Not in demo mode.
 
 ### 3.7 Several accounts of one provider
 - **Add account** (small button, bottom right of the provider's last card, once one of its accounts is connected)
@@ -347,7 +353,7 @@ providers), and signing in with other apps' client ids.
 Rules (hard requirements):
 - **Never sign in as another app** (no borrowed client ids, redirect URIs, user agents or client-type headers).
 - **Never read other apps' credentials** (Keychain items, files, databases).
-- No Usaige server, no analytics, no crash reporting. Besides providers, the only request is the daily update
+- No Usaige server, no analytics, no crash reporting. Besides providers, the only request is the hourly update
   check to GitHub (§3.6), which the user can switch off. Stored on the computer only: usage numbers, plan name and account
   email (`usage.json`), Usaige's own Cursor key and the keys the user pasted into Usaige (Keychain; on
   Windows/Linux see §4.4). A pasted key is sent only to its provider's API host.

@@ -65,6 +65,20 @@ struct MenuBarView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
 
+            if let update = model.availableUpdate, let url = URL(string: update.url) {
+                Divider()
+                Link(destination: url) {
+                    Label("Usaige \(update.version) is available", systemImage: "arrow.down.circle")
+                        .font(.callout.weight(.medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .help("Opens the release page on GitHub.")
+            }
+
             if let last = model.lastRefresh, !model.connectedProviders.isEmpty {
                 Divider()
                 Text("Usage updated \(last.formatted(date: .omitted, time: .shortened))")

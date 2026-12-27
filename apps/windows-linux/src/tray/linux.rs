@@ -121,6 +121,16 @@ impl ksni::Tray for Tray {
                 .into()
             }));
             items.push(MenuItem::Separator);
+            if let Some(update) = &self.view.update {
+                items.push(
+                    StandardItem {
+                        label: format!("Usaige {} is available", update.version),
+                        activate: Box::new(|t: &mut Self| crate::open_update_page(&t.app)),
+                        ..Default::default()
+                    }
+                    .into(),
+                );
+            }
             let refreshing = self.view.refreshing;
             items.push(
                 StandardItem {

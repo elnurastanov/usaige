@@ -15,7 +15,9 @@ use usaige_core::accounts::{account_name_problem, clean_account_name, provider_a
 use usaige_core::alerts::{check_alerts, AlertMark};
 use usaige_core::{MeterUnit, UsageSnapshot};
 
-use crate::model::{now_unix, AccountId, LastAlert, ProviderId, ProviderState, StoredUsage, View};
+use crate::model::{
+    now_unix, AccountId, LastAlert, ProviderId, ProviderState, StoredUsage, UpdateCheckView, View,
+};
 use crate::providers::{self, keys, ProviderError};
 use crate::support::notify;
 use crate::support::store::{self, AddedAccount, AlertsFile, Settings, StoredMark, UsageFile};
@@ -46,6 +48,17 @@ struct Inner {
     focus: Option<AccountId>,
     /// Which alerts fired in each meter's current window.
     marks: Vec<StoredMark>,
+    update_check: UpdateCheck,
+}
+
+/// The update check since the app started; what it found is in `Settings`.
+#[derive(Default)]
+struct UpdateCheck {
+    checking: bool,
+    /// When GitHub last answered, also with an error (unix seconds).
+    last_answer: Option<i64>,
+    problem: Option<String>,
+    manual: bool,
 }
 
 pub struct Model {
@@ -120,15 +133,27 @@ impl Model {
                 } else {
                     store::load_alerts().marks
                 },
+                update_check: UpdateCheck::default(),
             }),
             sign_ins: Mutex::new(HashMap::new()),
             cancel_add: tokio::sync::Notify::new(),
         })
     }
 
-    /// Checks stored keys, refreshes now and every 5 minutes, and redraws the tray every minute (the ring shows
+    /// Checks stored keys, refreshes now and every 5 minutes, checks for updates now and every hour, and redraws the tray every minute (the ring shows
     /// the time left until the reset, so it moves even when usage doesn't).
     pub fn start(self: &Arc<Self>) {
+        // On its own, so a slow provider never holds it up. Looks every 5 minutes whether an hour has passed: that
+        // also catches up soon after sleep, and tries again soon after the computer was offline.
+        let updates = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut look = tokio::time::interval(REFRESH_INTERVAL);
+            look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                look.tick().await;
+                updates.check_for_update_if_due().await;
+            }
+        });
         let me = self.clone();
         tauri::async_runtime::spawn(async move {
             let demo = me.lock().demo;
@@ -205,15 +230,17 @@ impl Model {
                 .settings
                 .found_update
                 .as_ref()
-                .filter(|f| {
-                    inner.settings.check_updates
-                        && !inner.demo
-                        && f.from == env!("CARGO_PKG_VERSION")
-                })
+                .filter(|f| !inner.demo && f.from == env!("CARGO_PKG_VERSION"))
                 .map(|f| crate::model::UpdateView {
                     version: f.version.clone(),
                     url: f.url.clone(),
                 }),
+            update_check: UpdateCheckView {
+                checking: inner.update_check.checking,
+                last_check: inner.settings.last_update_check,
+                problem: inner.update_check.problem.clone(),
+                manual: inner.update_check.manual,
+            },
             alerts_enabled: inner.settings.alerts_enabled,
             alert_sound: inner.settings.alert_sound,
             demo: inner.demo,
@@ -622,11 +649,20 @@ impl Model {
         }
         self.persist();
         self.notify();
-        self.check_for_update_if_due().await;
     }
 
     pub fn set_check_updates(self: &Arc<Self>, on: bool) {
-        self.lock().settings.check_updates = on;
+        {
+            let mut inner = self.lock();
+            inner.settings.check_updates = on;
+            inner.update_check.manual = false;
+            inner.update_check.problem = None;
+            if on {
+                inner.update_check.last_answer = None; // look right away
+            } else {
+                inner.settings.found_update = None;
+            }
+        }
         self.save_settings();
         self.notify();
         if on {
@@ -651,37 +687,59 @@ impl Model {
         }
     }
 
-    /// Asks GitHub for the latest release at most once a day (core `update_check_request`). Quiet on failure:
-    /// the next day tries again.
+    /// The hourly check, when it is on and an hour has passed since GitHub last answered.
     async fn check_for_update_if_due(self: &Arc<Self>) {
-        {
+        let due = {
             let inner = self.lock();
-            let due = inner
-                .settings
-                .last_update_check
-                .is_none_or(|last| now_unix() - last >= 24 * 3600);
-            if !inner.settings.check_updates || inner.demo || !due {
-                return;
-            }
-        }
-        let r = crate::support::http::send(usaige_core::update::update_check_request()).await;
-        if r.status == 0 {
-            return;
-        }
-        let current = env!("CARGO_PKG_VERSION");
-        let Ok(found) =
-            usaige_core::update::update_parse_latest(r.status, r.body, current.to_string())
-        else {
-            return;
+            inner.settings.check_updates
+                && usaige_core::update::update_check_due(now_unix(), inner.update_check.last_answer)
         };
+        if due {
+            self.check_for_update(false).await;
+        }
+    }
+
+    /// Asks GitHub for the latest release. `manual`: "Check now", which works also while the hourly check is off.
+    pub async fn check_for_update(self: &Arc<Self>, manual: bool) {
         {
             let mut inner = self.lock();
-            inner.settings.last_update_check = Some(now_unix());
-            inner.settings.found_update = found.map(|u| crate::support::store::FoundUpdate {
-                version: u.version,
-                url: u.url,
-                from: current.to_string(),
-            });
+            if inner.demo || inner.update_check.checking {
+                return;
+            }
+            inner.update_check.checking = true;
+        }
+        self.notify();
+        let r = crate::support::http::send(usaige_core::update::update_check_request()).await;
+        let status = r.status;
+        let current = env!("CARGO_PKG_VERSION");
+        let result = usaige_core::update::update_parse_latest(status, r.body, current.to_string());
+        {
+            let mut inner = self.lock();
+            inner.update_check.checking = false;
+            if status != 0 {
+                inner.update_check.last_answer = Some(now_unix());
+            }
+            // Switched off while the hourly check was asking: its answer isn't wanted any more.
+            if manual || inner.settings.check_updates {
+                match result {
+                    Ok(found) => {
+                        inner.update_check.problem = None;
+                        inner.update_check.manual = manual;
+                        inner.settings.last_update_check = Some(now_unix());
+                        inner.settings.found_update =
+                            found.map(|u| crate::support::store::FoundUpdate {
+                                version: u.version,
+                                url: u.url,
+                                from: current.to_string(),
+                            });
+                    }
+                    Err(e) => {
+                        log::warn!("update check failed (HTTP {status}): {e}");
+                        inner.update_check.problem =
+                            Some(usaige_core::update::update_check_problem(status));
+                    }
+                }
+            }
         }
         self.save_settings();
         self.notify();

@@ -164,6 +164,12 @@ fn set_check_updates(on: bool, model: ModelState) {
 }
 
 #[tauri::command]
+async fn check_updates_now(model: ModelState<'_>) -> Result<(), ()> {
+    model.inner().check_for_update(true).await;
+    Ok(())
+}
+
+#[tauri::command]
 fn open_update(model: ModelState) {
     model.open_update();
 }
@@ -191,6 +197,12 @@ fn open_window(account: Option<AccountId>, app: AppHandle, model: ModelState) {
         model.focus(id);
     }
     show_window(&app);
+}
+
+/// Opens the release page of the update that was found (tray menu on GNOME).
+#[cfg(target_os = "linux")]
+pub fn open_update_page(app: &AppHandle) {
+    app.state::<Arc<Model>>().open_update();
 }
 
 /// Refreshes every connected provider without waiting (tray menu).
@@ -261,6 +273,7 @@ fn main() {
             set_show_in_tray,
             set_open_at_login,
             set_check_updates,
+            check_updates_now,
             open_update,
             hide_popover,
             resize_popover,

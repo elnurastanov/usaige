@@ -5,8 +5,12 @@ enum UsageFormat {
     static func lastUpdated(_ date: Date?, connected: Bool, now: Date = .now) -> String {
         guard connected else { return "Connect a provider to see its usage." }
         guard let date else { return "Not updated yet · refreshes every 5 min" }
-        let ago = now.timeIntervalSince(date) < 60 ? "just now" : date.formatted(.relative(presentation: .named))
-        return "Usage updated \(ago) · refreshes every 5 min"
+        return "Usage updated \(ago(date, now: now)) · refreshes every 5 min"
+    }
+
+    /// "just now", "2 minutes ago".
+    static func ago(_ date: Date, now: Date = .now) -> String {
+        now.timeIntervalSince(date) < 60 ? "just now" : date.formatted(.relative(presentation: .named))
     }
 
     static func percent(_ value: Double) -> String {
