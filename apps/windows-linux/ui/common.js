@@ -124,16 +124,76 @@ function ago(seconds) {
   return relative.format(-Math.floor(past / 86400), "day");
 }
 
-/** The line under "Check for updates": the result, and when the last check worked. */
+/** "Check for updates" while no newer release is known: the result, and when the last check worked. */
 function updateStatus(s) {
   const { checking, lastCheck, problem, manual } = s.updateCheck;
   const last = lastCheck == null ? "" : ` · last checked ${ago(lastCheck)}`;
   if (checking) return "Asking GitHub for the latest release…";
   if (problem) return problem + last;
-  if (s.update) return `Usaige ${s.update.version} is available` + (lastCheck == null ? "" : ` · checked ${ago(lastCheck)}`);
   if (!s.checkUpdates && !manual) return `Automatic checks are off${last}`;
   if (lastCheck == null) return "Checks every hour";
   return `Up to date · checked ${ago(lastCheck)}`;
+}
+
+/** Share of the update that is downloaded, 0…100; null while the size isn't known. */
+function updatePercent(stage) {
+  return stage.total ? Math.floor((stage.done / stage.total) * 100) : null;
+}
+
+function megabytes(bytes) {
+  return (bytes / 1e6).toFixed(1);
+}
+
+/** A newer release (`state.update`): what its button says and runs (no command: disabled), the status in the window
+    (`error`: amber) with its link to the release page, and the shorter line in the popover. */
+function updateCopy({ version, stage, needsPassword }) {
+  const news = "What's new";
+  const releasePage = "Open release page";
+  switch (stage.kind) {
+    case "page":
+      return { button: releasePage, command: "open_update", status: `${version} is available · this copy can't update itself`, line: `Usaige ${version} is available` };
+    case "downloading": {
+      const percent = updatePercent(stage);
+      return {
+        button: percent == null ? "Downloading" : `Downloading ${percent}%`,
+        status: `Downloading ${version}` + (stage.total ? ` · ${megabytes(stage.done)} of ${megabytes(stage.total)} MB` : ""),
+        line: `Downloading ${version}`,
+      };
+    }
+    case "ready":
+      return needsPassword
+        ? { button: "Install and restart", short: "Install", command: "install_update", status: `${version} is ready · your system will ask for your password`, line: `Usaige ${version} is ready` }
+        : { button: "Restart to update", short: "Restart", command: "install_update", status: `${version} is ready`, link: news, line: `Usaige ${version} is ready` };
+    case "installing":
+      return { button: "Installing", status: `Installing ${version}…`, line: `Installing ${version}…` };
+    case "failed": {
+      const failed = { button: "Try again", command: "download_update", link: releasePage, error: true };
+      if (stage.problem === "unsafe") {
+        return { ...failed, status: "Failed the safety check, so it was deleted", line: "Update failed the safety check" };
+      }
+      if (stage.problem === "notInstalled") {
+        return { ...failed, status: `Couldn't install ${version}. You still have ${state.version}`, line: `Couldn't install ${version}` };
+      }
+      return { ...failed, status: "Download stopped", line: "Download stopped" };
+    }
+    default:
+      return { button: "Update now", command: "download_update", status: `${version} is available`, link: news, line: `Usaige ${version} is available` };
+  }
+}
+
+/** Runs the command of the update button as it is now. */
+function runUpdate() {
+  const command = state?.update && updateCopy(state.update).command;
+  if (command) invoke(command);
+}
+
+/** Keeps the percentage moving without drawing everything else again. */
+function listenToDownload(draw) {
+  listen("update-progress", (event) => {
+    if (state?.update?.stage.kind !== "downloading") return;
+    state.update.stage = event.payload;
+    draw();
+  });
 }
 
 function lastUpdated(s) {

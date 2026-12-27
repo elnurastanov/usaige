@@ -14,6 +14,7 @@ mod popover;
 mod providers;
 mod support;
 mod tray;
+mod updater;
 
 use std::sync::Arc;
 
@@ -174,6 +175,24 @@ fn open_update(model: ModelState) {
     model.open_update();
 }
 
+/// "Update now" and "Try again": downloads the update and checks it.
+#[tauri::command]
+fn download_update(model: ModelState) {
+    model.inner().download_update();
+}
+
+#[tauri::command]
+fn cancel_update(model: ModelState) {
+    model.cancel_update();
+}
+
+/// "Restart to update".
+#[tauri::command]
+async fn install_update(model: ModelState<'_>) -> Result<(), ()> {
+    model.inner().install_update().await;
+    Ok(())
+}
+
 #[tauri::command]
 fn hide_popover(app: AppHandle) {
     popover::hide(&app);
@@ -199,10 +218,22 @@ fn open_window(account: Option<AccountId>, app: AppHandle, model: ModelState) {
     show_window(&app);
 }
 
-/// Opens the release page of the update that was found (tray menu on GNOME).
+/// What a click on the update's line in the tray menu does (GNOME).
 #[cfg(target_os = "linux")]
-pub fn open_update_page(app: &AppHandle) {
-    app.state::<Arc<Model>>().open_update();
+pub fn update_from_menu(app: &AppHandle, stage: model::UpdateStage) {
+    use model::UpdateStage;
+    let model = app.state::<Arc<Model>>().inner().clone();
+    match stage {
+        UpdateStage::Available | UpdateStage::Failed { .. } => {
+            // From a tokio task: the menu runs on the tray's own thread.
+            tauri::async_runtime::spawn(async move { model.download_update() });
+        }
+        UpdateStage::Page => model.open_update(),
+        UpdateStage::Ready => {
+            tauri::async_runtime::spawn(async move { model.install_update().await });
+        }
+        UpdateStage::Downloading { .. } | UpdateStage::Installing => {}
+    }
 }
 
 /// Refreshes every connected provider without waiting (tray menu).
@@ -275,6 +306,9 @@ fn main() {
             set_check_updates,
             check_updates_now,
             open_update,
+            download_update,
+            cancel_update,
+            install_update,
             hide_popover,
             resize_popover,
             popover_style,

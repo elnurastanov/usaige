@@ -45,6 +45,8 @@ pub struct Settings {
     pub last_update_check: Option<i64>,
     /// A newer release the last check found, and the version that was running then.
     pub found_update: Option<FoundUpdate>,
+    /// Set while an update is being installed; the next start tells from it whether that worked.
+    pub installing_update: Option<FoundUpdate>,
     /// The user's names for first accounts.
     pub names: BTreeMap<ProviderId, String>,
     /// Main metrics of first accounts (a meter id; missing is Automatic).
@@ -243,6 +245,7 @@ impl Default for Settings {
             check_updates: true,
             last_update_check: None,
             found_update: None,
+            installing_update: None,
             names: BTreeMap::new(),
             metrics: BTreeMap::new(),
             accounts: Vec::new(),

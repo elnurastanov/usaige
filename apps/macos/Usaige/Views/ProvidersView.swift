@@ -63,14 +63,13 @@ struct ProvidersView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if let update = model.availableUpdate, let url = URL(string: update.url) {
-                Link(destination: url) {
-                    Label("Usaige \(update.version) is available", systemImage: "arrow.down.circle.fill")
-                        .font(.callout.weight(.medium))
+            if let copy = model.updateCopy {
+                Button { model.runUpdate() } label: {
+                    Text(copy.button).font(.callout.weight(.medium)).monospacedDigit()
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
-                .help("Opens the release page on GitHub. Download the new version there and replace this one.")
+                .disabled(copy.action == nil)
             }
         }
         .padding(20)
@@ -164,9 +163,17 @@ struct ProvidersView: View {
             // "12 minutes ago" moves on its own.
             TimelineView(.periodic(from: .now, by: 30)) { _ in
                 let title = Text("Check for updates").font(.callout)
-                let status = Text(updateStatus).font(.caption)
-                    .foregroundStyle(model.updateProblem != nil && !model.isCheckingForUpdate
-                                     ? AnyShapeStyle(Color.usageAmber) : AnyShapeStyle(.secondary))
+                let line = updateLine
+                let status = HStack(spacing: 3) {
+                    Text(line.link == nil ? line.text : line.text + " ·")
+                        .foregroundStyle(line.isError ? AnyShapeStyle(Color.usageAmber) : AnyShapeStyle(.secondary))
+                    if let link = line.link, let update = model.availableUpdate ?? model.completedUpdate {
+                        Button(link) { model.openReleasePage(update) }
+                            .buttonStyle(.link)
+                            .help("Opens the release page on GitHub.")
+                    }
+                }
+                .font(.caption)
                 // The status goes under the title when it doesn't fit next to it.
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) { title; status }.lineLimit(1)
@@ -174,8 +181,12 @@ struct ProvidersView: View {
                 }
             }
             Spacer(minLength: 4)
-            Button { Task { await model.checkForUpdate(manual: true) } } label: {
-                if model.isCheckingForUpdate {
+            Button {
+                if isDownloading { model.cancelUpdate() } else { Task { await model.checkForUpdate(manual: true) } }
+            } label: {
+                if isDownloading {
+                    Text("Cancel")
+                } else if model.isCheckingForUpdate {
                     HStack(spacing: 5) {
                         ProgressView().controlSize(.mini)
                         Text("Checking")
@@ -185,8 +196,8 @@ struct ProvidersView: View {
                 }
             }
             .controlSize(.small)
-            .disabled(model.isCheckingForUpdate || model.isDemo)
-            .help("Ask GitHub now whether a newer Usaige is out.")
+            .disabled(model.isCheckingForUpdate || model.isDemo || model.updateStage == .installing)
+            .help(isDownloading ? "Stop the download." : "Ask GitHub now whether a newer Usaige is out.")
             settingSwitch("Check for updates",
                           isOn: Binding(get: { model.checkForUpdates }, set: { model.setCheckForUpdates($0) }))
         }
@@ -196,15 +207,31 @@ struct ProvidersView: View {
         .help("Checks every hour, from Usaige's GitHub releases")
     }
 
-    /// The result, and when the last check worked.
-    private var updateStatus: String {
+    private var isDownloading: Bool {
+        if case .downloading = model.updateStage { true } else { false }
+    }
+
+    /// The text next to "Check for updates", with a link to the release page after it.
+    private var updateLine: (text: String, link: String?, isError: Bool) {
+        if !model.isCheckingForUpdate {
+            // A failed check hides neither an update that is on its way nor the button to get it.
+            let fresh = model.updateStage == .available || model.updateStage == .page
+            if let copy = model.updateCopy, model.updateProblem == nil || !fresh {
+                return (copy.status, copy.link, copy.isError)
+            }
+            if let update = model.completedUpdate, model.updateProblem == nil {
+                return ("Updated to \(update.version)", "What's new", false)
+            }
+        }
+        return (checkStatus, nil, model.updateProblem != nil && !model.isCheckingForUpdate)
+    }
+
+    /// The result of the check while no newer release is known, and when the last check worked.
+    private var checkStatus: String {
         let ago = model.lastUpdateCheck.map { UsageFormat.ago($0) }
         let last = ago.map { " · last checked \($0)" } ?? ""
         if model.isCheckingForUpdate { return "Asking GitHub for the latest release…" }
         if let problem = model.updateProblem { return problem + last }
-        if let update = model.availableUpdate {
-            return "Usaige \(update.version) is available" + (ago.map { " · checked \($0)" } ?? "")
-        }
         if !model.checkForUpdates, !model.lastCheckWasManual { return "Automatic checks are off" + last }
         guard let ago else { return "Checks every hour" }
         return "Up to date · checked \(ago)"

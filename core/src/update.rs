@@ -3,8 +3,16 @@
 //! The apps ask `GET https://api.github.com/repos/elnurastanov/usaige/releases/latest` (public, no sign-in, no
 //! data about the user beyond the request itself) at launch and every hour while "Check for updates" is on, and when
 //! the user clicks "Check now". GitHub allows 60 such requests an hour per internet address. Its "latest" skips drafts
-//! and pre-releases. Usaige never downloads or installs anything: it shows the release page.
+//! and pre-releases.
+//!
+//! Nothing is downloaded until the user clicks "Update now". Then the app gets the installer for its system and that
+//! file's signature (`.minisig`) from the release, and `update_verify` decides whether it may be installed: one of the
+//! keys in `update-keys.txt` must have signed exactly this file as this version. A copy that can't update itself, and
+//! a release without signatures, open the release page instead.
 
+use std::io::Read;
+
+use minisign_verify::{PublicKey, Signature};
 use serde_json::Value;
 
 use crate::model::HttpRequest;
@@ -23,6 +31,134 @@ pub struct UpdateInfo {
     pub version: String,
     /// The release page on GitHub.
     pub url: String,
+}
+
+/// How this copy of Usaige was installed, so which file of a release updates it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum UpdatePackage {
+    MacDmg,
+    WindowsExe,
+    LinuxDeb,
+    LinuxRpm,
+    LinuxAppImage,
+}
+
+impl UpdatePackage {
+    fn file_name(self) -> &'static str {
+        match self {
+            UpdatePackage::MacDmg => "Usaige.dmg",
+            UpdatePackage::WindowsExe => "Usaige.exe",
+            UpdatePackage::LinuxDeb => "Usaige.deb",
+            UpdatePackage::LinuxRpm => "Usaige.rpm",
+            UpdatePackage::LinuxAppImage => "Usaige.AppImage",
+        }
+    }
+}
+
+/// What to download for an update. Both addresses redirect to GitHub's file host.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct UpdateDownload {
+    pub version: String,
+    /// "Usaige.dmg"
+    pub file_name: String,
+    pub url: String,
+    pub signature_url: String,
+    /// Stop when the file is larger than this.
+    pub max_bytes: u64,
+}
+
+/// The files to download for `version`. `None` when this build has no key to check them with, or the version isn't one.
+#[uniffi::export]
+pub fn update_download(version: String, package: UpdatePackage) -> Option<UpdateDownload> {
+    built_in_keys().next()?;
+    update_files(
+        &format!("https://github.com/{REPO}/releases/download"),
+        &version,
+        package,
+    )
+}
+
+/// `update_download` from another folder of releases, for trying it out.
+pub fn update_files(
+    releases: &str,
+    version: &str,
+    package: UpdatePackage,
+) -> Option<UpdateDownload> {
+    let (major, minor, patch) = parse_version(version)?;
+    let version = format!("{major}.{minor}.{patch}");
+    let file_name = package.file_name();
+    let url = format!("{releases}/v{version}/{file_name}");
+    Some(UpdateDownload {
+        signature_url: format!("{url}.minisig"),
+        url,
+        file_name: file_name.into(),
+        version,
+        max_bytes: 400 * 1024 * 1024,
+    })
+}
+
+/// Whether the downloaded file may be installed: signed by one of Usaige's keys, as this file of this version.
+#[uniffi::export]
+pub fn update_verify(
+    file: Vec<u8>,
+    signature: String,
+    download: UpdateDownload,
+) -> Result<(), CoreError> {
+    update_verify_reader(&file[..], &signature, &download, built_in_keys())
+}
+
+/// The keys in `update-keys.txt`.
+pub fn built_in_keys() -> impl Iterator<Item = &'static str> {
+    include_str!("../update-keys.txt")
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+}
+
+/// `update_verify` for a file that is too large to hold in memory.
+pub fn update_verify_reader<'a>(
+    mut file: impl Read,
+    signature: &str,
+    download: &UpdateDownload,
+    keys: impl Iterator<Item = &'a str>,
+) -> Result<(), CoreError> {
+    let refused = |why: String| CoreError::parse(format!("The update can't be trusted: {why}"));
+    let signature = Signature::decode(signature).map_err(|e| refused(e.to_string()))?;
+    // The signature names its key, so at most one of them fits.
+    let mut problem = "it isn't signed with Usaige's key".to_string();
+    for key in keys {
+        let key = PublicKey::from_base64(key).map_err(|e| refused(e.to_string()))?;
+        let mut check = match key.verify_stream(&signature) {
+            Ok(check) => check,
+            Err(e) => {
+                problem = e.to_string();
+                continue;
+            }
+        };
+        let mut buffer = vec![0; 64 * 1024];
+        loop {
+            match file.read(&mut buffer) {
+                Ok(0) => break,
+                Ok(n) => check.update(&buffer[..n]),
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(refused(e.to_string())),
+            }
+        }
+        check.finalize().map_err(|e| refused(e.to_string()))?;
+        // Signed too, so an older release can't be passed off as this one, nor one file as another.
+        let comment = signature.trusted_comment();
+        return if comment == update_signature_comment(download) {
+            Ok(())
+        } else {
+            Err(refused(format!("it is signed as \"{comment}\"")))
+        };
+    }
+    Err(refused(problem))
+}
+
+/// The comment the release workflow signs together with a file.
+fn update_signature_comment(download: &UpdateDownload) -> String {
+    format!("usaige {} {}", download.version, download.file_name)
 }
 
 #[uniffi::export]
@@ -167,6 +303,73 @@ mod tests {
         assert!(update_parse_latest(200, latest("v0.10.0"), "0.9.3".into())
             .unwrap()
             .is_some());
+    }
+
+    // A key pair made only for these tests: its private half was thrown away.
+    const KEY: &str = "RWSi7lHtNMIi3vLfk8lfCixSYMb0lwW6lO1NpbA/IRal3/f+mYasc/eg";
+    const OTHER_KEY: &str = "RWR0Qd82eUkQIYInRVFm9Qud/oTpI5Pg8aHl6klKpL8JlZILAzwlMTVH";
+    const FILE: &[u8] = b"hello update";
+    const SIGNATURE: &str = "untrusted comment: Usaige release
+RUSi7lHtNMIi3u59AkK4rxBNNrnbO9KmW6KA9YodQDL2o2qabtuQTPV0YxFjH3fSBPLZs4iZ9ZZghQGfCMx306PCOgQrGgXG4gg=
+trusted comment: usaige 1.3.0 Usaige.deb
+iCh6fs2BjF3vRhlKlo1o9bT4i9/xttxzfz3Yo/egXc5JAudycvtRMYaFQManyQi/JYQWbP4r1pGvVRT4E6MtCg==
+";
+
+    fn verify(file: &[u8], signature: &str, version: &str, name: &str, keys: &[&str]) -> bool {
+        let download = UpdateDownload {
+            version: version.into(),
+            file_name: name.into(),
+            url: String::new(),
+            signature_url: String::new(),
+            max_bytes: 0,
+        };
+        update_verify_reader(file, signature, &download, keys.iter().copied()).is_ok()
+    }
+
+    #[test]
+    fn signatures() {
+        let ok = |keys: &[&str]| verify(FILE, SIGNATURE, "1.3.0", "Usaige.deb", keys);
+        assert!(ok(&[KEY]));
+        assert!(ok(&[OTHER_KEY, KEY]), "either key will do");
+        assert!(!ok(&[OTHER_KEY]));
+        assert!(!ok(&[]));
+        // Another file, and a real signature for another version or another file.
+        let one = |file, version, name| verify(file, SIGNATURE, version, name, &[KEY]);
+        assert!(!one(b"hello updatE", "1.3.0", "Usaige.deb"));
+        assert!(!one(b"", "1.3.0", "Usaige.deb"));
+        assert!(!one(FILE, "1.4.0", "Usaige.deb"));
+        assert!(!one(FILE, "1.3.0", "Usaige.rpm"));
+        // The comment is signed too.
+        let edited = SIGNATURE.replace("usaige 1.3.0", "usaige 1.4.0");
+        assert!(!verify(FILE, &edited, "1.4.0", "Usaige.deb", &[KEY]));
+        for bad in ["", "Not Found", "a\nb\nc\nd"] {
+            assert!(!verify(FILE, bad, "1.3.0", "Usaige.deb", &[KEY]), "{bad}");
+        }
+    }
+
+    #[test]
+    fn keys_in_the_app() {
+        for key in built_in_keys() {
+            assert!(PublicKey::from_base64(key).is_ok(), "{key}");
+        }
+    }
+
+    #[test]
+    fn downloads() {
+        let download = |v: &str| update_download(v.into(), UpdatePackage::LinuxAppImage);
+        // Without a key nothing can be checked, so nothing is downloaded.
+        if built_in_keys().next().is_none() {
+            assert_eq!(download("1.3.0"), None);
+            return;
+        }
+        let d = download("v1.3.0").unwrap();
+        assert_eq!(d.version, "1.3.0");
+        assert_eq!(
+            d.url,
+            "https://github.com/elnurastanov/usaige/releases/download/v1.3.0/Usaige.AppImage"
+        );
+        assert_eq!(d.signature_url, format!("{}.minisig", d.url));
+        assert_eq!(download("../../x"), None);
     }
 
     #[test]

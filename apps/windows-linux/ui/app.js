@@ -586,6 +586,46 @@ function removeDialog(p) {
 
 // MARK: - Render
 
+/** The header's update button and the "Check for updates" row. */
+function renderUpdate() {
+  const { update, updated, updateCheck } = state;
+  const stage = update?.stage;
+  const downloading = stage?.kind === "downloading";
+  const copy = update && updateCopy(update);
+
+  const button = document.getElementById("update");
+  button.hidden = !update;
+  button.textContent = copy?.button ?? "";
+  button.disabled = !copy?.command;
+  button.classList.toggle("progress", downloading);
+  button.style.setProperty("--done", `${(downloading && updatePercent(stage)) || 0}%`);
+
+  const checkNow = document.getElementById("check-now");
+  const checking = updateCheck.checking;
+  checkNow.disabled = checking || state.demo || stage?.kind === "installing";
+  checkNow.classList.toggle("busy", checking);
+  checkNow.textContent = downloading ? "Cancel" : checking ? "Checking" : "Check now";
+  checkNow.title = downloading ? "Stop the download." : "Ask GitHub now whether a newer Usaige is out.";
+
+  // A failed check hides neither an update that is on its way nor the button to get it.
+  const plain = checking || (updateCheck.problem && (!stage || stage.kind === "available"));
+  let text = updateStatus(state);
+  let link = null;
+  if (copy && !plain) {
+    text = copy.status;
+    link = copy.link;
+  } else if (updated && !plain) {
+    text = `Updated to ${updated.version}`;
+    link = "What's new";
+  }
+  document.getElementById("updates-text").textContent = link ? `${text} · ` : text;
+  const page = document.getElementById("update-page");
+  page.hidden = !link;
+  page.textContent = link ?? "";
+  document.getElementById("updates-detail").classList.toggle("error-text",
+    !checking && (plain ? !!updateCheck.problem : !!copy?.error));
+}
+
 function render() {
   if (!state) return;
   const list = document.getElementById("providers");
@@ -610,17 +650,7 @@ function render() {
     : "Your AI limits and spend in one place.";
   document.getElementById("show-in-tray").checked = state.showInTray;
   document.getElementById("check-updates").checked = state.checkUpdates;
-  const update = document.getElementById("update");
-  update.hidden = !state.update;
-  update.textContent = state.update ? `Usaige ${state.update.version} is available` : "";
-  const checkNow = document.getElementById("check-now");
-  checkNow.disabled = state.updateCheck.checking || state.demo;
-  checkNow.classList.toggle("busy", state.updateCheck.checking);
-  checkNow.textContent = state.updateCheck.checking ? "Checking" : "Check now";
-  const status = document.getElementById("updates-detail");
-  const text = updateStatus(state);
-  if (status.textContent !== text) status.textContent = text;
-  status.classList.toggle("error-text", !!state.updateCheck.problem && !state.updateCheck.checking);
+  renderUpdate();
   const login = document.getElementById("open-at-login");
   login.checked = state.openAtLogin;
   login.disabled = state.demo;
@@ -653,8 +683,11 @@ document.getElementById("open-at-login").addEventListener("change", async (e) =>
 document.getElementById("check-updates").addEventListener("change", (e) => {
   invoke("set_check_updates", { on: e.target.checked });
 });
-document.getElementById("check-now").addEventListener("click", () => invoke("check_updates_now"));
-document.getElementById("update").addEventListener("click", () => invoke("open_update"));
+document.getElementById("check-now").addEventListener("click", () => {
+  invoke(state?.update?.stage.kind === "downloading" ? "cancel_update" : "check_updates_now");
+});
+document.getElementById("update").addEventListener("click", runUpdate);
+document.getElementById("update-page").addEventListener("click", () => invoke("open_update"));
 document.getElementById("alerts-enabled").addEventListener("change", (e) => {
   invoke("set_alerts", { on: e.target.checked });
 });
@@ -667,6 +700,7 @@ listen("state", (event) => {
   state = event.payload;
   render();
 });
+listenToDownload(renderUpdate);
 invoke("get_state").then((s) => {
   state = s;
   render();

@@ -81,7 +81,8 @@ Then click **Connect** next to a provider and add the **AI usage** widget from t
    - **Copilot, ElevenLabs and the pay-as-you-go providers**: paste a key (and for some, a monthly budget). See
      [docs/providers.md](docs/providers.md) for which key each one needs.
 
-Switch on **Open at login** at the top of the window to start Usaige in the background when you log in.
+Switch on **Open at login** at the top of the window to start Usaige in the background when you log in. When a new version
+is out, Usaige tells you: see [How do I get new versions?](docs/faq.md#how-do-i-get-new-versions)
 
 ## Build from source
 

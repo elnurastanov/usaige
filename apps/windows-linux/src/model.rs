@@ -367,8 +367,50 @@ pub struct LastAlert {
     pub at: i64,
 }
 
+/// A newer release and how far "Update now" got with it.
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct UpdateView {
+    pub version: String,
+    /// The release page.
+    pub url: String,
+    pub stage: UpdateStage,
+    /// Installing asks for the user's password (.deb and .rpm).
+    pub needs_password: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum UpdateStage {
+    /// "Update now" downloads it.
+    Available,
+    /// This copy can't update itself, or the release isn't signed: "Open release page".
+    Page,
+    Downloading {
+        done: u64,
+        total: Option<u64>,
+    },
+    /// Downloaded and checked. Nothing is installed until the user clicks "Restart to update".
+    Ready,
+    Installing,
+    Failed {
+        problem: UpdateProblem,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateProblem {
+    /// The download broke off.
+    Stopped,
+    /// The signature doesn't fit; the file is deleted.
+    Unsafe,
+    NotInstalled,
+}
+
+/// The update this start of Usaige completed.
+#[derive(Debug, Clone, Serialize)]
+pub struct UpdatedView {
     pub version: String,
     pub url: String,
 }
@@ -400,6 +442,8 @@ pub struct View {
     pub check_updates: bool,
     /// A newer release on GitHub: version and release page.
     pub update: Option<UpdateView>,
+    /// "Updated to 1.3.0", after "Restart to update" and until the next "Check now".
+    pub updated: Option<UpdatedView>,
     pub update_check: UpdateCheckView,
     /// Usage alerts at 80 / 95 % (SPEC §3.5): the global switch and sound at 95 %.
     pub alerts_enabled: bool,

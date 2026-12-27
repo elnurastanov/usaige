@@ -65,6 +65,27 @@ function empty() {
     h("button", { type: "button", class: "link-button", onclick: () => invoke("open_window") }, "Open Usaige"));
 }
 
+function renderUpdate() {
+  const { update } = state;
+  document.getElementById("update").hidden = !update;
+  if (!update) return;
+  const copy = updateCopy(update);
+  const downloading = update.stage.kind === "downloading";
+  const percent = downloading ? updatePercent(update.stage) : null;
+  document.getElementById("update").classList.toggle("failed", !!copy.error);
+  document.getElementById("update-text").textContent = copy.line;
+  const button = document.getElementById("update-button");
+  button.hidden = !copy.command;
+  button.textContent = copy.short ?? copy.button;
+  button.title = copy.button;
+  const value = document.getElementById("update-value");
+  value.hidden = !downloading;
+  value.textContent = percent == null ? "" : `${percent}%`;
+  const bar = document.getElementById("update-bar");
+  bar.hidden = !downloading;
+  bar.firstElementChild.style.width = `${percent ?? 0}%`;
+}
+
 function render() {
   if (!state) return;
   const connected = state.providers.filter((p) => p.connected);
@@ -78,9 +99,7 @@ function render() {
   refresh.disabled = state.refreshing || !connected.length;
   refresh.classList.toggle("busy", state.refreshing);
 
-  const update = document.getElementById("update");
-  update.hidden = !state.update;
-  document.getElementById("update-text").textContent = state.update ? `Usaige ${state.update.version} is available` : "";
+  renderUpdate();
 
   const footer = document.getElementById("footer");
   footer.hidden = !connected.length || state.lastRefresh == null;
@@ -105,7 +124,7 @@ function fitHeight() {
 }
 
 document.getElementById("refresh").addEventListener("click", () => invoke("refresh_all"));
-document.getElementById("update").addEventListener("click", () => invoke("open_update"));
+document.getElementById("update-button").addEventListener("click", runUpdate);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") invoke("hide_popover");
 });
@@ -139,6 +158,7 @@ listen("state", (event) => {
   state = event.payload;
   render();
 });
+listenToDownload(renderUpdate);
 invoke("get_state").then((s) => {
   state = s;
   render();
