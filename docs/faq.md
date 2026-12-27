@@ -47,9 +47,11 @@ bar or tray popover:
 
 Installed as a `.deb` or `.rpm`, the second button is **Install and restart**, and your system asks for your password.
 
-The button says **Open release page** when Usaige can't replace itself: on macOS for now, when you built it from source,
-or when it is in a folder you can't write to. Then run the install line again or download the new version from the
-release page. Versions up to 1.2.0 don't have the button yet, so update those the same way once more.
+The button says **Open release page** when Usaige can't replace itself: when you built it from source, when it is in a
+folder you can't write to, or on macOS when you downloaded the `.dmg` in a browser. Then run the install line again or
+download the new version from the release page. On macOS, the install line also gives you **Update now** from then on,
+if you can write to the folder it is in. Versions up to 1.2.0 don't have the button yet, so update those the same way
+once more.
 
 ### Why does a card say "Data runs a few minutes behind"?
 Cost reports from the Claude API, OpenAI API and Higgsfield are updated by the provider every few minutes, so the

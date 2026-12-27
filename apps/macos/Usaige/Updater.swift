@@ -38,21 +38,23 @@ enum Updater {
         var from: UpdateDownload
     }
 
-    /// Off until replacing the app has been tried on real Macs: macOS may stop an app without a Developer ID from
-    /// changing apps, itself included. Until then the button opens the release page. To try it:
-    /// `defaults write app.usaige updates.selfInstall -bool true`
-    private static let isOnByDefault = false
-
-    /// Whether this copy can replace itself.
+    /// Whether this copy can replace itself. The others open the release page.
     static var canInstall: Bool {
-        let on = UserDefaults.standard.object(forKey: "updates.selfInstall") as? Bool ?? isOnByDefault
         let app = Bundle.main.bundleURL
         let files = FileManager.default
-        return on && app.pathExtension == "app"
+        // Debug builds have another bundle id, so a release never fits them.
+        return Bundle.main.bundleIdentifier == "app.usaige" && app.pathExtension == "app"
             // Started from a download folder, macOS runs a read-only copy from somewhere else.
             && !app.path.contains("/AppTranslocation/")
+            && !isMarkedAsDownloaded(app)
             && files.isWritableFile(atPath: app.path)
             && files.isWritableFile(atPath: app.deletingLastPathComponent().path)
+    }
+
+    /// A copy from a browser download keeps macOS's mark, also after "Open Anyway". Whether macOS lets such a copy
+    /// replace itself hasn't been tried; install.sh leaves no mark.
+    private static func isMarkedAsDownloaded(_ app: URL) -> Bool {
+        getxattr(app.path, "com.apple.quarantine", nil, 0, 0, 0) >= 0
     }
 
     /// Where a download waits for the second click. Only one is kept.
