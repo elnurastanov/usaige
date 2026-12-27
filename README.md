@@ -21,8 +21,8 @@ widgets, and in the Windows and Linux tray. Alerts at 80 % and 95 %. Android com
   Antigravity CLI, which keep their own sign-in. Cursor signs in in your browser and gives Usaige its own API key,
   which you can see and revoke in your Cursor dashboard. API keys you paste stay in your Keychain (Credential
   Manager / keyring on Windows and Linux) and go only to their provider. Usaige never sees your password, never
-  signs in as another app, never reads other apps' data, and talks only to the provider (plus GitHub once a day to
-  check for a new version, which you can switch off). No server, no account, no analytics.
+  signs in as another app, never reads other apps' data, and talks only to the provider (plus GitHub at
+  launch and every hour to check for a new version, which you can switch off). No server, no account, no analytics.
 - 🧩 **Grouped by provider.** Menu bar dropdown and widgets show each provider's meters side by side.
 - 🖥️ **Native.** macOS menu bar app (AppKit + SwiftUI) with a sandboxed WidgetKit widget, universal (Apple Silicon
   and Intel).
