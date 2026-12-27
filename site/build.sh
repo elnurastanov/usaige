@@ -5,7 +5,7 @@
 #
 #   SITE_URL=https://example.com/usaige bash site/build.sh
 #
-# SITE_URL is set in the Cloudflare project's settings, so the repository doesn't name the domain. When it has a
+# SITE_URL is a variable in GitHub's Actions settings, so the repository doesn't name the domain. When it has a
 # path (/usaige), the page is placed under that path (_site/usaige/) so a route like example.com/usaige* serves it
 # as is; _headers stays at the root of _site/.
 set -euo pipefail
