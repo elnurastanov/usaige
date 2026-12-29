@@ -7,7 +7,7 @@ tray; Android comes later.
 - Repository: `git@github.com:elnurastanov/usaige.git` (public)
 - Landing page: `site/` (M2)
 - License: GPL-3.0-only (see [§12](#12-license-and-brand))
-- Status: **v1.3.1: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
+- Status: **v1.3.2: macOS (M1), Windows and Linux (M4), more providers, spend and alerts (M3), desktop 1.0 (M5),
   several accounts and main metric (§3.7, §3.8), hourly update check, Check now and Update now (§3.6);
   M2 landing page live**
 
