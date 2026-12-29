@@ -23,7 +23,8 @@ it). On GNOME a click on the icon shows a menu with every provider's limits; a d
 ### How do I start Usaige when I log in?
 Switch on **Open at login** at the top of the Usaige window. Usaige then starts in the background (menu bar or
 tray only). On macOS it appears in System Settings → General → Login Items, where you can also turn it off. On
-Windows it is in Settings → Apps → Startup. On Linux it is a file in `~/.config/autostart/`.
+Windows it is in Settings → Apps → Startup. On Linux it is a file in `~/.config/autostart/`; if you
+move or rename the AppImage, start Usaige once by hand and it corrects that file.
 
 ### Can I add two accounts of the same provider?
 Yes, for every provider except Gemini. Click **Add account** on the provider's card, name the account and sign in, or
