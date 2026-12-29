@@ -302,8 +302,10 @@ Data model:
 - **Window** = the providers window of §3.1, with **Show in tray** instead of Show in menu bar. Opens on launch
   (`--hidden` starts in the tray only). **Open at login** (`support/autostart.rs`): Windows writes `"<exe>"
   --hidden` to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (value `Usaige`); Linux writes
-  `~/.config/autostart/app.usaige.desktop` (`$XDG_CONFIG_HOME` respected; an AppImage starts `$APPIMAGE`). The
-  switch reads the system setting each time. Closing hides it; Usaige keeps running and refreshing. Starting Usaige
+  `~/.config/autostart/app.usaige.desktop` (`$XDG_CONFIG_HOME` respected; an AppImage starts `$APPIMAGE`, an
+  unpacked one its `AppRun`). When the program in the Linux entry is gone (a moved or renamed AppImage) or is the inner
+  binary of an unpacked AppImage, Usaige points the entry at itself on its next start; other entries stay as they are.
+  The switch reads the system setting each time. Closing hides it; Usaige keeps running and refreshing. Starting Usaige
   again shows the running copy's window (single instance).
 - **Tray item** (follows Show in tray):
   - Icon: like the macOS ring (§3.2) — ring = time left until the favorite's primary limit resets, number = usage

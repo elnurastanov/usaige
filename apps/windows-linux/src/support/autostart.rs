@@ -3,7 +3,8 @@
 //! - Windows: the value `Usaige` under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (what Settings → Apps →
 //!   Startup lists and can switch off).
 //! - Linux: `~/.config/autostart/app.usaige.desktop` (XDG autostart; GNOME, KDE, Xfce, … and niri/sway through
-//!   their session tools). An AppImage points at the AppImage file itself (`$APPIMAGE`), not its temporary mount.
+//!   their session tools). An AppImage points at the AppImage file itself (`$APPIMAGE`), not its temporary mount;
+//!   an unpacked one at its `AppRun`. When that file is gone (moved, renamed), the next start repairs the entry.
 //!
 //! The system's own setting is the truth: the switch reads it every time instead of keeping a copy.
 
@@ -11,11 +12,13 @@ use std::path::PathBuf;
 
 /// The program to start at login.
 fn program() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
     #[cfg(target_os = "linux")]
-    if let Some(appimage) = std::env::var_os("APPIMAGE").filter(|p| !p.is_empty()) {
-        return Some(PathBuf::from(appimage));
-    }
-    std::env::current_exe().ok()
+    let exe = {
+        let env = |name| std::env::var_os(name).map(PathBuf::from);
+        imp::outer_program(exe, env("APPIMAGE"), env("APPDIR"))
+    };
+    Some(exe)
 }
 
 #[cfg(windows)]
@@ -83,7 +86,29 @@ mod imp {
 #[cfg(target_os = "linux")]
 mod imp {
     use super::program;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
+
+    /// What starts `exe`: the AppImage file, the `AppRun` of an unpacked AppImage, or `exe` itself.
+    pub(super) fn outer_program(
+        exe: PathBuf,
+        appimage: Option<PathBuf>,
+        mount: Option<PathBuf>,
+    ) -> PathBuf {
+        // Both variables are inherited, so they can be about another AppImage that started this Usaige.
+        if let (Some(file), Some(mount)) = (appimage, mount) {
+            if file.is_absolute() && mount.is_absolute() && exe.starts_with(&mount) {
+                return file;
+            }
+        }
+        app_run(&exe).unwrap_or(exe)
+    }
+
+    /// The `AppRun` next to the program of an unpacked AppImage. Without it the bundled WebKit doesn't start.
+    fn app_run(exe: &Path) -> Option<PathBuf> {
+        let folder = exe.ancestors().nth(3)?;
+        let run = folder.join("AppRun");
+        (exe == folder.join("usr/bin/usaige") && run.is_file()).then_some(run)
+    }
 
     fn entry() -> Option<PathBuf> {
         let config = std::env::var_os("XDG_CONFIG_HOME")
@@ -115,16 +140,59 @@ mod imp {
             .map_err(|e| format!("Couldn't write {}: {e}", entry.display()))
     }
 
-    /// The `.desktop` file. `Exec` quotes the path as the Desktop Entry spec asks.
-    pub(super) fn desktop_entry(exe: &str) -> String {
+    /// Points an entry that can't start Usaige any more at this copy. Returns the new program when it did.
+    pub fn repair() -> Result<Option<PathBuf>, String> {
+        let Some(entry) = entry().filter(|_| is_enabled()) else {
+            return Ok(None);
+        };
+        let Some(program) = program().filter(|p| p.is_file()) else {
+            return Ok(None);
+        };
+        let failed = |e| format!("Couldn't repair {}: {e}", entry.display());
+        let text = std::fs::read_to_string(&entry).map_err(failed)?;
+        let Some(text) = repaired(&text, &program) else {
+            return Ok(None);
+        };
+        std::fs::write(&entry, text).map_err(failed)?;
+        Ok(Some(program))
+    }
+
+    /// `text` starting `program`, when its own program is gone or is the inside of an unpacked AppImage. `None`: leave
+    /// it alone; that includes a working entry for another copy and a command the user wrote.
+    pub(super) fn repaired(text: &str, program: &Path) -> Option<String> {
+        let line = text.lines().find(|l| l.starts_with("Exec="))?;
+        let quoted = line.strip_prefix("Exec=\"")?.strip_suffix("\" --hidden")?;
+        let old = PathBuf::from(unescape(&unescape(quoted)));
+        let broken = old.is_absolute() && (!old.exists() || app_run(&old).is_some());
+        broken.then(|| text.replacen(line, &exec(&program.to_string_lossy()), 1))
+    }
+
+    /// Takes one level of backslashes away.
+    fn unescape(s: &str) -> String {
+        let mut chars = s.chars();
+        let mut out = String::new();
+        while let Some(c) = chars.next() {
+            out.extend(if c == '\\' { chars.next() } else { Some(c) });
+        }
+        out
+    }
+
+    /// The `Exec` line. It quotes the path as the Desktop Entry spec asks.
+    fn exec(exe: &str) -> String {
         let quoted = exe
             .replace('\\', "\\\\\\\\")
             .replace('"', "\\\\\"")
             .replace('`', "\\\\`")
             .replace('$', "\\\\$");
+        format!("Exec=\"{quoted}\" --hidden")
+    }
+
+    /// The `.desktop` file.
+    pub(super) fn desktop_entry(exe: &str) -> String {
+        let exec = exec(exe);
         format!(
             "[Desktop Entry]\nType=Application\nName=Usaige\nComment=AI usage in your tray\n\
-             Exec=\"{quoted}\" --hidden\nIcon=usaige\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
+             {exec}\nIcon=usaige\nTerminal=false\nX-GNOME-Autostart-enabled=true\n"
         )
     }
 }
@@ -139,11 +207,94 @@ pub fn set(on: bool) -> Result<(), String> {
     imp::set(on)
 }
 
+/// Linux: makes an entry whose program is gone start this copy, so that a moved or renamed AppImage opens at login again.
+#[cfg(target_os = "linux")]
+pub fn repair() {
+    match imp::repair() {
+        Ok(Some(program)) => log::info!("open at login: now starts {}", program.display()),
+        Ok(None) => {}
+        Err(e) => log::warn!("open at login: {e}"),
+    }
+}
+
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
+    use super::imp::{desktop_entry, outer_program, repaired};
+    use std::fs;
+    use std::path::{Path, PathBuf};
+
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("usaige-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).unwrap();
+            Folder(path)
+        }
+
+        fn file(&self, name: &str) -> PathBuf {
+            let path = self.0.join(name);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(&path, "").unwrap();
+            path
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn entry(path: &Path) -> String {
+        desktop_entry(&path.to_string_lossy())
+    }
+
+    #[test]
+    fn repairs_an_entry_whose_program_is_gone() {
+        let t = Folder::new("autostart-gone");
+        let new = t.file("Usaige.AppImage");
+        let old = t.0.join("Usaige_92d0 $1`\"\\.AppImage");
+        assert_eq!(repaired(&entry(&old), &new), Some(entry(&new)));
+        // Everything else in the file stays.
+        let edited = entry(&old) + "X-Mine=1\n";
+        assert_eq!(repaired(&edited, &new), Some(entry(&new) + "X-Mine=1\n"));
+    }
+
+    #[test]
+    fn leaves_other_entries_alone() {
+        let t = Folder::new("autostart-other");
+        let new = t.file("Usaige.AppImage");
+        // Another copy that is still there, also with characters that are escaped.
+        let other = t.file("Usaige $1`\"\\.AppImage");
+        assert_eq!(repaired(&entry(&other), &new), None);
+        assert_eq!(repaired("Exec=sh -c \"sleep 5; usaige\"\n", &new), None);
+        assert_eq!(repaired("", &new), None);
+    }
+
+    #[test]
+    fn an_unpacked_appimage_starts_through_apprun() {
+        let t = Folder::new("autostart-unpacked");
+        let exe = t.file("app/usr/bin/usaige");
+        assert_eq!(outer_program(exe.clone(), None, None), exe, "no AppRun");
+        let run = t.file("app/AppRun");
+        assert_eq!(outer_program(exe.clone(), None, None), run);
+        assert_eq!(repaired(&entry(&exe), &run), Some(entry(&run)));
+        assert_eq!(repaired(&entry(&run), &run), None);
+    }
+
+    #[test]
+    fn only_uses_its_own_appimage() {
+        let (file, mount) = ("/home/me/A.AppImage", "/tmp/.mount_A");
+        let program = |exe: &str| outer_program(exe.into(), Some(file.into()), Some(mount.into()));
+        assert_eq!(program("/tmp/.mount_A/usr/bin/usaige"), Path::new(file));
+        assert_eq!(program("/usr/bin/usaige"), Path::new("/usr/bin/usaige"));
+    }
+
     #[test]
     fn desktop_entry_quotes_the_path() {
-        let e = super::imp::desktop_entry("/home/me/Apps/Usaige $1.AppImage");
+        let e = desktop_entry("/home/me/Apps/Usaige $1.AppImage");
         assert!(e.contains("Exec=\"/home/me/Apps/Usaige \\\\$1.AppImage\" --hidden\n"));
         assert!(e.starts_with("[Desktop Entry]\nType=Application\n"));
     }

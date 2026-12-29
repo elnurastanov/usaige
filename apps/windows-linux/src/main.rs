@@ -315,6 +315,11 @@ fn main() {
             open_window,
         ])
         .setup(move |app| {
+            // Not from a debug build: it would make login start the build folder's copy.
+            #[cfg(target_os = "linux")]
+            if !demo && !cfg!(debug_assertions) {
+                support::autostart::repair();
+            }
             let model = Model::new(app.handle().clone(), demo);
             app.manage(model.clone());
             tray::create(app.handle(), &model.view())?;
